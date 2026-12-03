@@ -1,0 +1,98 @@
+/* =========================================================
+   RND Staking - Invoices & Package Statement (v3, 2026 redesign)
+   Loaded AFTER dashboard.css (app shell, tokens, cards, toasts).
+   Includes print styles: full statement or one package invoice.
+   ========================================================= */
+#invoiceContent{display:grid;gap:18px}
+#invoiceContent>*{min-width:0}
+.c-green{color:var(--rnd-green)}.c-blue{color:var(--rnd-blue)}.c-gold{color:var(--rnd-gold)}.c-purple{color:#a78bfa}
+
+/* ---- Statement header ---- */
+.inv-brand-row{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;padding-bottom:16px;border-bottom:1px solid var(--rnd-border)}
+.inv-brand{display:flex;align-items:center;gap:10px}
+.inv-brand .logo{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;font:800 1.2rem var(--rnd-font-display);color:#04140b;background:linear-gradient(135deg,var(--rnd-mint),var(--rnd-green-2))}
+.inv-brand b,.inv-doc b{display:block;font:800 1.05rem var(--rnd-font-display)}
+.inv-brand small,.inv-doc small{display:block;font-size:.76rem;color:var(--rnd-dim)}
+.inv-doc{text-align:right}
+.t-one{display:none}
+.inv-holder{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;padding:16px 0;border-bottom:1px solid var(--rnd-border)}
+.inv-holder>div,.inv-summary>div,.inv-details>div{min-width:0}
+.inv-holder span,.inv-summary span,.inv-details span{display:block;font-size:.72rem;color:var(--rnd-dim);margin-bottom:3px}
+.inv-holder b,.inv-holder code{display:block;font-size:.88rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.inv-holder code{color:var(--rnd-mint)}
+.inv-summary{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;padding-top:16px}
+.inv-summary>div{padding:12px;border-radius:12px;background:var(--rnd-bg-2);border:1px solid var(--rnd-border)}
+.inv-summary b{display:block;font:800 1.08rem var(--rnd-font-display);font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.inv-note{margin:14px 0 0;font-size:.76rem;color:var(--rnd-dim)}
+
+/* ---- Toolbar ---- */
+.inv-toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.inv-filter{display:flex;gap:6px;flex-wrap:wrap}
+.inv-filter button{border:1px solid var(--rnd-border-2);background:var(--rnd-surface);color:var(--rnd-muted);padding:8px 14px;border-radius:99px;font-weight:600;font-size:.82rem;cursor:pointer}
+.inv-filter button span{margin-left:4px;opacity:.7}
+.inv-filter button.active{background:var(--rnd-green-soft);border-color:var(--rnd-green);color:var(--rnd-mint)}
+
+/* ---- Package cards ---- */
+.inv-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.inv-list>*{min-width:0}
+.inv-list .state-box{grid-column:1/-1}
+.inv-pkg-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.inv-pkg-title{min-width:0}
+.inv-pkg-title h3{font:800 1.1rem var(--rnd-font-display);margin:0 0 8px}
+.inv-tags{display:flex;flex-wrap:wrap;gap:6px}
+.st-badge,.inv-no{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:99px;font-size:.72rem;font-weight:700}
+.st-badge.active{background:var(--rnd-green-soft);color:var(--rnd-green)}
+.st-badge.completed{background:var(--rnd-blue-soft);color:var(--rnd-blue)}
+.st-badge.muted{background:var(--rnd-red-soft);color:var(--rnd-red)}
+.inv-no{background:var(--rnd-bg-2);color:var(--rnd-muted);border:1px solid var(--rnd-border-2);font-family:ui-monospace,Menlo,Consolas,monospace}
+.inv-pkg-amt{text-align:right;font:800 1.35rem var(--rnd-font-display);color:var(--rnd-mint);white-space:nowrap}
+.inv-pkg-amt small{display:block;font:600 .76rem var(--rnd-font-body,inherit);color:var(--rnd-dim)}
+.inv-progress{margin:16px 0}
+.inv-progress .bar{height:8px;border-radius:99px;background:var(--rnd-bg-2);overflow:hidden}
+.inv-progress .bar span{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--rnd-green-2),var(--rnd-mint))}
+.bar-meta{display:flex;justify-content:space-between;gap:10px;margin-top:6px;font-size:.74rem;color:var(--rnd-muted)}
+.inv-details{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding:14px 0;border-top:1px solid var(--rnd-border);border-bottom:1px solid var(--rnd-border)}
+.inv-details b{display:block;font-size:.86rem;font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.inv-foot{display:flex;justify-content:space-between;align-items:flex-end;gap:14px;padding-top:14px;flex-wrap:wrap}
+.inv-pay{flex:1;min-width:200px}
+.pay-title{font-size:.76rem;font-weight:700;color:var(--rnd-muted);margin-bottom:6px}
+.pay-row{display:flex;justify-content:space-between;gap:10px;font-size:.8rem;padding:2px 0}
+.pay-row.muted{color:var(--rnd-dim)}
+.pay-row code{font-size:.72rem;color:var(--rnd-dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:60%}
+.inv-print-one{flex-shrink:0}
+
+@media (max-width:1200px){.inv-summary{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:1100px){.inv-list{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:760px){.inv-holder{grid-template-columns:repeat(2,minmax(0,1fr))}.inv-details{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:480px){
+  .inv-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .inv-doc{text-align:left}
+  .inv-toolbar .btn-primary-custom{width:100%}
+  .inv-print-one{width:100%}
+}
+
+/* =========================================================
+   PRINT — clean white invoice
+   ========================================================= */
+@media print{
+  @page{size:A4;margin:12mm}
+  html,body{background:#fff!important;color:#111!important}
+  .sidebar-panel,.sidebar-overlay,.topbar,.bottom-nav,.app-footer,.toast-container,.no-print,.inv-print-one,.inv-filter{display:none!important}
+  .app-main,.app-body{margin:0!important;padding:0!important}
+  .dashboard-container{padding:0!important;max-width:none!important}
+  .card-glass{background:#fff!important;border:1px solid #ccc!important;box-shadow:none!important;color:#111!important;break-inside:avoid}
+  .inv-list{grid-template-columns:1fr!important}
+  .inv-summary>div{background:#f4f6f8!important;border-color:#ddd!important}
+  .inv-holder code,.inv-pkg-amt,.c-green,.c-blue,.c-gold,.c-purple{color:#111!important}
+  .inv-holder span,.inv-summary span,.inv-details span,.inv-note,.bar-meta,.pay-row.muted,.inv-brand small,.inv-doc small,.inv-pkg-amt small{color:#555!important}
+  .inv-progress .bar{background:#e5e7eb!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .inv-progress .bar span{background:#16a34a!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .inv-brand .logo{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  /* One package: statement header + only the chosen card */
+  .inv-no{background:#fff!important;color:#111!important;border-color:#999!important}
+  .st-badge{border:1px solid #999}
+  body.print-one .t-all{display:none}
+  body.print-one .t-one{display:inline}
+  body.print-one .inv-summary,body.print-one .inv-note{display:none!important}
+  body.print-one .inv-pkg:not(.print-target){display:none!important}
+}
