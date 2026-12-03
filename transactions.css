@@ -1,0 +1,98 @@
+/* =========================================================
+   RND Staking - Transactions Page (v2, 2026 redesign)
+   Loaded AFTER dashboard.css (app shell, tokens, cards, toasts).
+   ========================================================= */
+
+/* ====== TOOLBAR ====== */
+.tx-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.tx-search{position:relative;flex:1 1 280px;min-width:0}
+.tx-search i{position:absolute;left:14px;top:50%;transform:translateY(-50%);color:var(--rnd-dim)}
+.tx-search input{padding-left:40px}
+.tx-count{font-size:.84rem;color:var(--rnd-muted);white-space:nowrap}
+.btn-sm{min-height:40px;padding:0 14px;font-size:.84rem}
+
+/* ====== SUMMARY ====== */
+.tx-sum-empty{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:16px 18px;border-radius:14px;background:var(--rnd-surface);border:1px dashed var(--rnd-border-2)}
+.tx-sum-empty b{display:flex;align-items:center;gap:8px}
+.tx-sum-empty b i{color:var(--rnd-mint)}
+.tx-sum-empty span{display:block;font-size:.8rem;color:var(--rnd-dim);margin-top:2px}
+.tx-sum-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.tx-sum{padding:14px;border-radius:14px;background:var(--rnd-surface);border:1px solid var(--rnd-border);min-width:0}
+.tx-sum .n{font:800 1.15rem var(--rnd-font-display);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tx-sum .l{font-size:.74rem;color:var(--rnd-muted)}
+.tx-sum-foot{display:flex;justify-content:flex-end;margin-top:10px}
+
+/* ====== FILTERS ====== */
+.filter-buttons{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;margin-bottom:12px;scrollbar-width:none}
+.filter-buttons::-webkit-scrollbar{display:none}
+.filter-btn{flex-shrink:0;display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:99px;cursor:pointer;font-weight:600;font-size:.82rem;background:var(--rnd-surface);border:1px solid var(--rnd-border-2);color:var(--rnd-muted)}
+.filter-btn:hover{color:#fff}
+.filter-btn.active{background:var(--rnd-green-soft);border-color:rgba(52,211,153,.4);color:var(--rnd-mint)}
+
+/* ====== LIST ====== */
+.tx-list{padding:6px 18px}
+.tx-row{display:flex;align-items:flex-start;gap:12px;padding:14px 0;border-bottom:1px solid var(--rnd-border)}
+.tx-row:last-child{border-bottom:0}
+.type-icon{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;flex-shrink:0;font-size:1.05rem;background:var(--soft,rgba(148,163,184,.1));color:var(--c,var(--rnd-muted))}
+.type-icon.deposit{--c:var(--rnd-green);--soft:var(--rnd-green-soft)}
+.type-icon.withdraw{--c:var(--rnd-red);--soft:var(--rnd-red-soft)}
+.type-icon.package{--c:var(--rnd-violet);--soft:var(--rnd-violet-soft)}
+.type-icon.transfer-sent{--c:var(--rnd-red);--soft:var(--rnd-red-soft)}
+.type-icon.transfer-received{--c:var(--rnd-green);--soft:var(--rnd-green-soft)}
+.type-icon.referral{--c:var(--rnd-gold);--soft:var(--rnd-gold-soft)}
+.type-icon.release{--c:var(--rnd-blue);--soft:var(--rnd-blue-soft)}
+.type-icon.admin{--c:var(--rnd-muted)}
+.type-icon.bonus{--c:var(--rnd-pink);--soft:rgba(244,114,182,.12)}
+.type-icon.swap{--c:var(--rnd-cyan);--soft:var(--rnd-cyan-soft)}
+.info{min-width:0;flex:1}
+.tx-title{font-weight:700;font-size:.94rem}
+.sub-detail{font-size:.8rem;color:var(--rnd-muted);margin-top:2px;word-break:break-word}
+.sub-detail .name{color:var(--rnd-text);font-weight:600}
+.from-to{font-size:.72rem;color:var(--rnd-dim);margin-top:4px}
+.pay-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.pc{font-size:.7rem;font-weight:700;padding:2px 8px;border-radius:99px}
+.pc.dep{background:var(--rnd-green-soft);color:var(--rnd-green)}
+.pc.ref{background:var(--rnd-gold-soft);color:var(--rnd-gold)}
+.pc.swp{background:var(--rnd-cyan-soft);color:var(--rnd-cyan)}
+.fee-line{font-size:.78rem;color:var(--rnd-muted);margin-top:4px}
+.fee-line b{color:var(--rnd-mint)}
+.fee-line.ok{color:var(--rnd-green)}
+.swap-line{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:4px;font-size:.82rem;font-weight:700}
+.swap-line .neg{color:var(--rnd-red)}
+.swap-line .pos{color:var(--rnd-green)}
+.swap-line i{color:var(--rnd-dim)}
+.swap-line .to{font-weight:500;color:var(--rnd-cyan)}
+.amount-section{text-align:right;flex-shrink:0}
+.amount{font-weight:800;font-size:.95rem;font-variant-numeric:tabular-nums;white-space:nowrap}
+.amount.positive{color:var(--rnd-green)}
+.amount.negative{color:var(--rnd-red)}
+.amount.neutral{color:var(--rnd-text)}
+.status{display:inline-block;margin-top:4px;padding:2px 8px;border-radius:99px;font-size:.68rem;font-weight:700}
+.status.approved{background:var(--rnd-green-soft);color:var(--rnd-green)}
+.status.pending{background:var(--rnd-gold-soft);color:var(--rnd-gold)}
+.status.rejected{background:var(--rnd-red-soft);color:var(--rnd-red)}
+.amount-section .date{font-size:.66rem;color:var(--rnd-dim);margin-top:4px;font-family:ui-monospace,Menlo,Consolas,monospace}
+.no-transactions{padding:36px 10px;text-align:center;color:var(--rnd-dim)}
+.no-transactions i{display:block;font-size:2rem;margin-bottom:8px;color:var(--rnd-border-2)}
+.hint{font-size:.8rem;color:var(--rnd-dim)}
+.center-row{display:flex;justify-content:center;margin-top:14px}
+.all-loaded{font-size:.82rem;color:var(--rnd-dim);display:flex;align-items:center;gap:6px}
+
+@media (max-width:900px){.tx-sum-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:560px){
+  .tx-list{padding:4px 14px}
+  .tx-row{flex-wrap:wrap}
+  .info{flex-basis:calc(100% - 54px)}
+  .amount-section{width:100%;text-align:left;padding-left:54px;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+  .amount-section .status,.amount-section .date{margin-top:0}
+  #printBtn{display:none}
+}
+
+/* ====== PRINT ====== */
+@media print{
+  .sidebar-panel,.topbar,.bottom-nav,.app-footer,.tx-toolbar,.filter-buttons,#loadMoreWrap,.tx-sum-foot,.toast-container{display:none!important}
+  .app-main{margin:0!important}
+  body{background:#fff!important;color:#000!important}
+  .card-glass,.tx-sum{background:#fff!important;border-color:#ccc!important}
+  .sub-detail,.from-to,.tx-sum .l{color:#333!important}
+}
