@@ -1,0 +1,734 @@
+// ============================================================
+// RND STAKING - REFERRALS.JS (v7 - 2026 redesign)
+// ============================================================
+// v7 (vs v6.1):
+//   - New design (same app shell as the dashboard).
+//   - Firebase cost: team members are read from the small
+//     users/{uid}/directReferrals list (+ 2 tiny fields per member)
+//     instead of downloading every member's WHOLE user record.
+//     If that list is missing/incomplete (old accounts), it falls back
+//     to the old indexed referredBy search, so nobody is missed.
+//   - Members also matched by uid (not only referral code).
+//   - Commission column clearly marked as an estimate.
+// ============================================================
+// 📌 RULES:
+// 1. Clean UI - koi warning message user ko nahi
+// 2. Name, Email, User ID, Commission sab dikhta hai
+// 3. READ ONLY - database me koi write nahi
+// 4. Styles referrals.css me hain (JS me inline CSS nahi)
+// 5. Sirf zaroorat ka data download hota hai:
+//    - Summary: sirf chhote child nodes (teamStructure, wallet, earnings)
+//    - Members: indexed query (referredBy) - poora /users kabhi nahi
+//    - Level 2-5: sirf tab load hote hain jab user tab kholta hai
+//    - Commission history: sirf last 20, "Load More" par agle 20
+//    - Cache: sessionStorage me 5 minute (page switch par dubara download nahi)
+// ============================================================
+//
+// ⚠️ Firebase Rules me ye zaroor ho (users ke andar):
+//    ".indexOn": ["referredBy"]
+// ============================================================
+
+import { initializeApp } from "firebase/app";
+import { getAuth, onAuthStateChanged, signOut } from "firebase/auth";
+import {
+    getDatabase, ref, get, onValue, query,
+    orderByChild, orderByKey, equalTo, limitToLast, endBefore
+} from "firebase/database";
+
+// ============================================================
+// CONFIG
+// ============================================================
+const firebaseConfig = {
+    apiKey: "AIzaSyAz-TLmOhiy-_vHHmIjW8gyIOqTR_PT9o0",
+    authDomain: "rnd2-70080.firebaseapp.com",
+    databaseURL: "https://rnd2-70080-default-rtdb.asia-southeast1.firebasedatabase.app",
+    projectId: "rnd2-70080",
+    storageBucket: "rnd2-70080.firebasestorage.app",
+    messagingSenderId: "468625887938",
+    appId: "1:468625887938:web:5cb4ddbcf31b6fc0a4615b",
+    measurementId: "G-ELVJD5NQKB"
+};
+
+const DOMAIN = "https://staking.randigital.in";
+const REGISTER_URL = `${DOMAIN}/register.html`;
+
+const PAGE_SIZE = 20;            // commission history per page
+const MEMBERS_PAGE = 25;         // members rows per "Load More"
+const CACHE_TTL = 5 * 60 * 1000; // 5 minutes
+const FETCH_CONCURRENCY = 8;     // parallel queries for deeper levels
+const MASK_DOWNLINE_EMAIL = true; // Level 2-5 ki email partially hidden (privacy)
+const LEVELS = [1, 2, 3, 4, 5];
+const RATES = { 1: 0.08, 2: 0.04, 3: 0.02, 4: 0.01, 5: 0.01 };
+const COLORS = { 1: '#22c55e', 2: '#34d399', 3: '#60a5fa', 4: '#a78bfa', 5: '#f472b6' };
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getDatabase(app);
+
+// Sirf ye chhote fields real-time sune jaate hain (poora user doc nahi)
+const SUMMARY_FIELDS = [
+    'referralCode', 'name', 'username', 'teamStructure', 'referralWallet',
+    'level1Earnings', 'level2Earnings', 'level3Earnings', 'level4Earnings', 'level5Earnings'
+];
+
+// ============================================================
+// STATE
+// ============================================================
+let currentUserId = null;
+let unsubscribers = [];
+let summary = {};
+let received = new Set();
+let shellBuilt = false;
+let renderTimer = null;
+let lastEarningsSig = null;
+let activeLevel = 1;
+let gen = 0; // refresh hone par purane async results ignore karne ke liye
+
+const levels = {};
+LEVELS.forEach(l => { levels[l] = { status: 'idle', data: [], visible: MEMBERS_PAGE, promise: null }; });
+const history = { items: [], oldestKey: null, hasMore: false, loading: false, loaded: false };
+
+// ============================================================
+// UTILITIES
+// ============================================================
+const $ = (id) => document.getElementById(id);
+
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+));
+
+const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
+const money = (v) => num(v).toFixed(2);
+
+function showToast(message, type = 'success') {
+    const container = $('toastContainer');
+    if (!container) return;
+    const toast = document.createElement('div');
+    toast.className = `toast-custom ${type === 'success' ? 'success' : 'error'}`;
+    const icon = document.createElement('i');
+    icon.className = 'bi ' + (type === 'success' ? 'bi-check-circle-fill text-success' : 'bi-exclamation-triangle-fill text-danger');
+    const msg = document.createElement('span');
+    msg.className = 'toast-msg';
+    msg.textContent = message;
+    toast.append(icon, msg);
+    while (container.children.length >= 3) container.firstElementChild.remove();
+    container.appendChild(toast);
+    setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateX(30px)';
+        setTimeout(() => toast.remove(), 300);
+    }, 4000);
+}
+
+function formatDate(ts) {
+    if (!ts) return 'N/A';
+    const d = new Date(ts);
+    if (isNaN(d.getTime())) return 'N/A';
+    return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+}
+
+function maskEmail(email) {
+    if (!email || !email.includes('@')) return 'N/A';
+    const [user, domain] = email.split('@');
+    return `${user.slice(0, 2)}***@${domain}`;
+}
+
+function getLevelCommission(stake, level) {
+    return num(stake) * (RATES[level] || 0);
+}
+
+// ---------- sessionStorage cache ----------
+const cacheKey = (level) => `rnd_ref_${currentUserId}_L${level}`;
+
+function readCache(level) {
+    try {
+        const raw = sessionStorage.getItem(cacheKey(level));
+        if (!raw) return null;
+        const { t, data } = JSON.parse(raw);
+        if (Date.now() - t > CACHE_TTL || !Array.isArray(data)) return null;
+        return data;
+    } catch { return null; }
+}
+
+function writeCache(level, data) {
+    try { sessionStorage.setItem(cacheKey(level), JSON.stringify({ t: Date.now(), data })); } catch { /* storage full - ignore */ }
+}
+
+function clearCache() {
+    try { LEVELS.forEach(l => sessionStorage.removeItem(cacheKey(l))); } catch { /* ignore */ }
+}
+
+// ---------- limited-concurrency runner ----------
+async function runPool(items, limit, worker) {
+    const out = new Array(items.length);
+    let i = 0;
+    const runners = Array.from({ length: Math.min(limit, items.length) }, async () => {
+        while (i < items.length) {
+            const idx = i++;
+            out[idx] = await worker(items[idx]);
+        }
+    });
+    await Promise.all(runners);
+    return out;
+}
+
+// ============================================================
+// SIDEBAR
+// ============================================================
+function setupSidebar() {
+    const panel = $('sidebarPanel');
+    const overlay = $('sidebarOverlay');
+    const toggleBtn = $('sidebarToggle');
+    const open = () => {
+        panel?.classList.add('open');
+        overlay?.classList.add('active');
+        panel?.setAttribute('aria-hidden', 'false');
+        toggleBtn?.setAttribute('aria-expanded', 'true');
+        document.body.style.overflow = 'hidden';
+        $('sidebarClose')?.focus();
+    };
+    const close = () => {
+        panel?.classList.remove('open');
+        overlay?.classList.remove('active');
+        panel?.setAttribute('aria-hidden', 'true');
+        toggleBtn?.setAttribute('aria-expanded', 'false');
+        document.body.style.overflow = '';
+    };
+    $('sidebarToggle')?.addEventListener('click', open);
+    $('bottomMenuBtn')?.addEventListener('click', open);
+    window.addEventListener('resize', () => { if (window.innerWidth > 991) close(); });
+    $('sidebarClose')?.addEventListener('click', close);
+    overlay?.addEventListener('click', close);
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+
+    $('logoutBtnSidebar')?.addEventListener('click', async (e) => {
+        e.preventDefault();
+        try {
+            cleanup();
+            clearCache();
+            await signOut(auth);
+            window.location.href = 'login.html';
+        } catch {
+            showToast('Error logging out', 'error');
+        }
+    });
+}
+
+// ============================================================
+// MEMBERS - indexed queries (poora /users kabhi download nahi)
+// ============================================================
+async function readSmall(path) {
+    const snap = await get(ref(db, path));
+    return snap.exists() ? snap.val() : null;
+}
+
+// OLD method (fallback): indexed search, downloads full records of matches
+async function searchByReferredBy(code) {
+    if (!code) return [];
+    const snap = await get(query(ref(db, 'users'), orderByChild('referredBy'), equalTo(code)));
+    const out = [];
+    snap.forEach(child => {
+        const v = child.val() || {};
+        out.push({
+            uid: child.key,
+            name: v.name || '',
+            email: v.email || '',
+            totalStake: num(v.totalStake),
+            createdAt: v.createdAt || null,
+            referralCode: v.referralCode || child.key
+        });
+    });
+    return out;
+}
+
+// NEW method: small directReferrals list + 2 tiny reads per member
+async function fetchDirectReferrals(parent) {
+    const uid = parent.uid;
+    const code = parent.referralCode || uid;
+    const [dr, l1] = await Promise.all([
+        readSmall(`users/${uid}/directReferrals`),
+        readSmall(`users/${uid}/teamStructure/level1`)
+    ]);
+    const entries = dr && typeof dr === 'object' ? Object.entries(dr).filter(([, v]) => v && typeof v === 'object') : [];
+
+    if (entries.length > 0 && entries.length >= num(l1)) {
+        return runPool(entries, FETCH_CONCURRENCY, async ([key, v]) => {
+            const id = v.uid || key;
+            const [stake, rc] = await Promise.all([
+                readSmall(`users/${id}/totalStake`),
+                readSmall(`users/${id}/referralCode`)
+            ]);
+            return {
+                uid: id,
+                name: v.name || '',
+                email: v.email || '',
+                totalStake: num(stake),
+                createdAt: v.joinedAt || v.createdAt || null,
+                referralCode: rc || id
+            };
+        });
+    }
+
+    // Fallback (old accounts): search by referral code, and by uid if different
+    const lists = await Promise.all([searchByReferredBy(code), code !== uid ? searchByReferredBy(uid) : Promise.resolve([])]);
+    return lists.flat();
+}
+
+function loadLevelData(level) {
+    const st = levels[level];
+    if (st.status === 'ready') return Promise.resolve(st.data);
+    if (st.promise) return st.promise;
+
+    const myGen = gen;
+    st.status = 'loading';
+
+    st.promise = (async () => {
+        try {
+            const cached = readCache(level);
+            if (cached) {
+                if (myGen === gen) { st.data = cached; st.status = 'ready'; }
+                return cached;
+            }
+
+            let parents;
+            if (level === 1) {
+                parents = [{ uid: currentUserId, referralCode: summary.referralCode || currentUserId }];
+            } else {
+                const prev = await loadLevelData(level - 1);
+                const seenP = new Set();
+                parents = prev.filter(m => m.uid && !seenP.has(m.uid) && seenP.add(m.uid));
+            }
+
+            // Loop / duplicate se bachne ke liye: upar ke levels + khud ko skip
+            const seen = new Set([currentUserId]);
+            for (let l = 1; l < level; l++) levels[l].data.forEach(m => seen.add(m.uid));
+
+            const results = await runPool(parents, 4, fetchDirectReferrals);
+            const list = [];
+            results.forEach(arr => arr.forEach(m => {
+                if (!seen.has(m.uid)) { seen.add(m.uid); list.push(m); }
+            }));
+            list.sort((a, b) => (new Date(b.createdAt).getTime() || 0) - (new Date(a.createdAt).getTime() || 0));
+
+            if (myGen === gen) {
+                st.data = list;
+                st.status = 'ready';
+                writeCache(level, list);
+            }
+            return list;
+        } catch (err) {
+            console.error(`Level ${level} load error:`, err);
+            if (myGen === gen) st.status = 'error';
+            throw err;
+        } finally {
+            if (myGen === gen) st.promise = null;
+        }
+    })();
+
+    return st.promise;
+}
+
+async function showLevel(level) {
+    activeLevel = level;
+    renderMembers();
+    try {
+        await loadLevelData(level);
+    } catch { /* error state render me dikhega */ }
+    renderMembers();
+}
+
+function refreshMembers() {
+    gen++;
+    clearCache();
+    LEVELS.forEach(l => { levels[l] = { status: 'idle', data: [], visible: MEMBERS_PAGE, promise: null }; });
+    showLevel(activeLevel);
+}
+
+// ============================================================
+// COMMISSION HISTORY - sirf last N, "Load More" par agle N
+// ============================================================
+async function loadHistory(reset = false) {
+    if (history.loading) return;
+    history.loading = true;
+    if (reset) {
+        history.items = [];
+        history.oldestKey = null;
+        history.hasMore = false;
+        history.loaded = false;
+    }
+    renderHistory();
+
+    try {
+        const base = ref(db, `users/${currentUserId}/commissionHistory`);
+        const q = history.oldestKey !== null
+            ? query(base, orderByKey(), endBefore(history.oldestKey), limitToLast(PAGE_SIZE))
+            : query(base, orderByKey(), limitToLast(PAGE_SIZE));
+        const snap = await get(q);
+
+        const batch = [];
+        snap.forEach(c => {
+            const v = c.val();
+            batch.push({ key: c.key, ...(v && typeof v === 'object' ? v : {}) });
+        });
+
+        if (batch.length) {
+            history.oldestKey = batch[0].key;
+            history.items.push(...batch.reverse()); // newest first
+        }
+        history.hasMore = batch.length === PAGE_SIZE;
+        history.loaded = true;
+    } catch (err) {
+        console.error('History load error:', err);
+        history.loaded = true;
+    } finally {
+        history.loading = false;
+        renderHistory();
+    }
+}
+
+// ============================================================
+// RENDER - SHELL (ek baar) + SECTIONS (alag alag update)
+// ============================================================
+function buildShell() {
+    $('referralContent').innerHTML = `
+        <div id="refSummary"></div>
+        <section class="section" id="refMembers"></section>
+        <section class="section" id="refHistory"></section>`;
+    shellBuilt = true;
+}
+
+function getDerived() {
+    const ts = summary.teamStructure || {};
+    const counts = {}, earns = {};
+    LEVELS.forEach(l => {
+        counts[l] = num(ts[`level${l}`]);
+        earns[l] = num(summary[`level${l}Earnings`]);
+    });
+    const totalReferrals = LEVELS.reduce((s, l) => s + counts[l], 0);
+    const totalEarn = LEVELS.reduce((s, l) => s + earns[l], 0);
+    const downline = totalReferrals - counts[1];
+    const downlineEarn = totalEarn - earns[1];
+    return { counts, earns, totalReferrals, totalEarn, downline, downlineEarn };
+}
+
+function renderSummary() {
+    const d = getDerived();
+    const code = summary.referralCode || currentUserId || '';
+    const link = `${REGISTER_URL}?ref=${encodeURIComponent(code)}`;
+    const shareText = encodeURIComponent('Join me on RND Staking: ' + link);
+
+    const name = summary.name || 'User';
+    if ($('sidebarName')) $('sidebarName').textContent = name;
+    if ($('sidebarUserId')) $('sidebarUserId').textContent = 'ID: ' + currentUserId;
+    if ($('sidebarAvatar')) $('sidebarAvatar').textContent = (String(name).trim().charAt(0) || 'U').toUpperCase();
+    if ($('referralBadge')) $('referralBadge').textContent = d.counts[1];
+
+    $('refSummary').innerHTML = `
+      <section class="ref-hero">
+        <div class="ref-hero-main">
+          <div class="ref-hero-label">Your referral link</div>
+          <div class="ref-link-box">
+            <code title="${esc(link)}">${esc(link)}</code>
+            <button class="copy-btn" data-copy="${esc(link)}"><i class="bi bi-clipboard"></i> Copy</button>
+          </div>
+          <div class="ref-hero-row">
+            <span class="ref-code">Code: <b>${esc(code)}</b> <button class="mini-btn" data-copy="${esc(code)}">Copy</button></span>
+          </div>
+          <div class="share-row">
+            <a href="https://wa.me/?text=${shareText}" target="_blank" rel="noopener"><i class="bi bi-whatsapp"></i>WhatsApp</a>
+            <a href="https://t.me/share/url?url=${encodeURIComponent(link)}" target="_blank" rel="noopener"><i class="bi bi-telegram"></i>Telegram</a>
+            <button type="button" data-action="share" data-link="${esc(link)}"><i class="bi bi-share"></i>Share</button>
+          </div>
+        </div>
+        <div class="ref-hero-stats">
+          <div class="rs"><div class="n">${d.totalReferrals}</div><div class="l">Total team</div></div>
+          <div class="rs"><div class="n">${d.counts[1]}</div><div class="l">Direct (L1)</div></div>
+          <div class="rs gold"><div class="n">$${money(d.totalEarn)}</div><div class="l">Total earned</div></div>
+          <div class="rs"><div class="n">$${money(summary.referralWallet)}</div><div class="l">Referral Wallet</div></div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="section-head"><h2><i class="bi bi-diagram-3"></i>5-Level Earnings</h2><span class="text-muted" style="font-size:.82rem">8% + 4% + 2% + 1% + 1% = 16%</span></div>
+        <div class="lvl-grid">
+          ${LEVELS.map(l => `
+            <div class="lvl-card" style="--c:${COLORS[l]}">
+              <div class="lvl-top"><span class="lvl-name">Level ${l}</span><span class="lvl-rate">${RATES[l] * 100}%</span></div>
+              <div class="lvl-earn">$${money(d.earns[l])}</div>
+              <div class="lvl-count"><i class="bi bi-people"></i>${d.counts[l]} member${d.counts[l] === 1 ? '' : 's'}</div>
+            </div>`).join('')}
+        </div>
+      </section>`;
+}
+
+function renderMembers() {
+    const host = $('refMembers');
+    if (!host) return;
+    const d = getDerived();
+    const st = levels[activeLevel];
+    const color = COLORS[activeLevel];
+
+    const tabs = LEVELS.map(l => `
+        <button class="lvl-tab ${l === activeLevel ? 'active' : ''}" data-level="${l}" style="--c:${COLORS[l]}" role="tab" aria-selected="${l === activeLevel}">
+            L${l}<span class="cnt">${d.counts[l]}</span>
+        </button>`).join('');
+
+    let body;
+    if (st.status === 'loading' || st.status === 'idle') {
+        body = `<div class="py-2"><div class="skel"></div><div class="skel"></div><div class="skel" style="width:70%"></div></div>`;
+    } else if (st.status === 'error') {
+        body = `<div class="ref-center"><i class="bi bi-cloud-slash"></i><p>Unable to load members right now.</p>
+                <button class="btn-outline-custom" data-action="retry">Try Again</button></div>`;
+    } else if (st.data.length === 0) {
+        body = `<div class="ref-center"><i class="bi bi-people"></i>
+                <p>${activeLevel === 1 ? 'No referrals yet. Share your referral link to start earning!' : `No Level ${activeLevel} members yet.`}</p></div>`;
+    } else {
+        const shown = st.data.slice(0, st.visible);
+        const remaining = st.data.length - shown.length;
+        const maskEmailNow = MASK_DOWNLINE_EMAIL && activeLevel > 1;
+        body = `
+          <div class="member-list">
+            ${shown.map((r, i) => `
+              <div class="member">
+                <div class="m-avatar" style="--c:${color}">${esc((r.name || '?').trim().charAt(0).toUpperCase() || '?')}</div>
+                <div class="m-main">
+                  <div class="m-name">${esc(r.name || 'N/A')}</div>
+                  <div class="m-sub">${esc(maskEmailNow ? maskEmail(r.email) : (r.email || 'N/A'))}</div>
+                  <div class="m-id" title="${esc(r.uid)}">ID: ${esc(r.uid)}</div>
+                </div>
+                <div class="m-stats">
+                  <div class="m-stake">$${money(r.totalStake)}<small>stake</small></div>
+                  <div class="m-comm" style="color:${color}">≈ $${money(getLevelCommission(r.totalStake, activeLevel))}<small>est. commission</small></div>
+                  <div class="m-date">${formatDate(r.createdAt)}</div>
+                </div>
+              </div>`).join('')}
+          </div>
+          ${remaining > 0 ? `<div class="center-row"><button class="btn-outline-custom" data-action="more-members"><i class="bi bi-plus-circle"></i> Load More (${remaining} remaining)</button></div>` : ''}`;
+    }
+
+    host.innerHTML = `
+      <div class="card-glass">
+        <div class="section-head">
+          <h2><i class="bi bi-people"></i>Your Team <span class="rate-pill" style="--c:${color}">Level ${activeLevel} • ${RATES[activeLevel] * 100}%</span></h2>
+          <button class="btn-outline-custom btn-sm" data-action="refresh" ${st.status === 'loading' ? 'disabled' : ''}><i class="bi bi-arrow-clockwise"></i> Refresh</button>
+        </div>
+        <div class="lvl-tabs" role="tablist">${tabs}</div>
+        ${body}
+        <p class="hint"><i class="bi bi-info-circle"></i> "Est. commission" = member's total stake × level rate. Your real earnings are in Commission History below.</p>
+      </div>`;
+}
+
+function renderHistory() {
+    const host = $('refHistory');
+    if (!host) return;
+
+    let body;
+    if (!history.loaded && history.loading) {
+        body = `<div class="py-2"><div class="skel"></div><div class="skel"></div><div class="skel" style="width:60%"></div></div>`;
+    } else if (history.items.length === 0) {
+        body = `<div class="ref-center"><i class="bi bi-inbox"></i><p>No commission history yet.</p></div>`;
+    } else {
+        body = `
+          <div class="hist-list">
+            ${history.items.map(item => {
+                const lvl = num(item.level) || 1;
+                return `
+                <div class="hist-item">
+                  <span class="hist-lvl" style="--c:${COLORS[lvl] || COLORS[1]}">L${esc(lvl)}</span>
+                  <div class="hist-main">
+                    <div class="hist-user">${esc(item.fromUser || 'Unknown')}</div>
+                    <div class="hist-date">${formatDate(item.timestamp || item.date)}${item.packageId ? ` • ${esc(String(item.packageId).substring(0, 14))}` : ''}</div>
+                  </div>
+                  <div class="hist-amt">+$${money(item.amount)}<small>${esc(num(item.percent))}%</small></div>
+                </div>`;
+            }).join('')}
+          </div>
+          ${history.hasMore ? `<div class="center-row"><button class="btn-outline-custom" data-action="more-history" ${history.loading ? 'disabled' : ''}><i class="bi bi-plus-circle"></i> ${history.loading ? 'Loading...' : 'Load More'}</button></div>` : ''}`;
+    }
+
+    host.innerHTML = `
+      <div class="card-glass">
+        <div class="section-head"><h2><i class="bi bi-clock-history"></i>Commission History</h2></div>
+        ${body}
+      </div>`;
+}
+
+// ============================================================
+// SUMMARY LISTENERS (chhote nodes, real-time)
+// ============================================================
+function scheduleRender() {
+    clearTimeout(renderTimer);
+    renderTimer = setTimeout(onSummaryChanged, 120); // multiple field updates = ek render
+}
+
+function onSummaryChanged() {
+    if (received.size < SUMMARY_FIELDS.length) return; // pehle sab fields aane do
+
+    if (!summary.referralCode && !summary.name) {
+        $('referralContent').innerHTML = `
+            <div class="state-box">
+                <i class="bi bi-exclamation-triangle" style="color:var(--rnd-gold)"></i>
+                <h4>Profile Not Found</h4>
+                <p>Please open your dashboard first.</p>
+                <a href="dashboard.html" class="btn-primary-custom">Go to Dashboard</a>
+            </div>`;
+        shellBuilt = false;
+        return;
+    }
+
+    const firstTime = !shellBuilt;
+    if (firstTime) buildShell();
+    renderSummary();
+    renderMembers();
+
+    if (firstTime) {
+        renderHistory();
+        loadHistory(true);
+        showLevel(1);
+    }
+
+    // Nayi commission aayi? to hi history ka pehla page dubara lo
+    const sig = LEVELS.map(l => num(summary[`level${l}Earnings`])).join('|');
+    if (lastEarningsSig !== null && sig !== lastEarningsSig) loadHistory(true);
+    lastEarningsSig = sig;
+}
+
+function startSummaryListeners(uid) {
+    SUMMARY_FIELDS.forEach(field => {
+        const off = onValue(ref(db, `users/${uid}/${field}`), (snap) => {
+            summary[field] = snap.val();
+            received.add(field);
+            scheduleRender();
+        }, (err) => {
+            console.error(`Listener error (${field}):`, err);
+            showLoadError();
+        });
+        unsubscribers.push(off);
+    });
+}
+
+function showLoadError() {
+    if (shellBuilt) return;
+    $('referralContent').innerHTML = `
+        <div class="state-box">
+            <i class="bi bi-exclamation-triangle" style="color:var(--rnd-red)"></i>
+            <h4>Unable to Load Referrals</h4>
+            <p>Please try again later.</p>
+            <button class="btn-primary-custom" onclick="location.reload()"><i class="bi bi-arrow-clockwise"></i> Refresh</button>
+        </div>`;
+}
+
+function showSkeleton() {
+    $('referralContent').innerHTML = `
+        <div class="card-glass">
+            <div class="skel" style="width:40%;height:22px"></div>
+            <div class="skel"></div><div class="skel"></div><div class="skel" style="width:75%"></div>
+        </div>`;
+}
+
+// ============================================================
+// EVENTS (delegation - ek hi listener)
+// ============================================================
+function setupEvents() {
+    $('referralContent').addEventListener('click', async (e) => {
+        const copyBtn = e.target.closest('[data-copy]');
+        if (copyBtn) {
+            const text = copyBtn.dataset.copy;
+            let ok = false;
+            try { await navigator.clipboard.writeText(text); ok = true; } catch {
+                try {
+                    const ta = document.createElement('textarea');
+                    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+                    document.body.appendChild(ta); ta.select(); ok = document.execCommand('copy'); ta.remove();
+                } catch { ok = false; }
+            }
+            if (ok) {
+                const old = copyBtn.innerHTML;
+                copyBtn.innerHTML = '<i class="bi bi-check-circle"></i> Copied!';
+                setTimeout(() => { copyBtn.innerHTML = old; }, 2000);
+            } else {
+                showToast('Copy failed. Please copy manually.', 'error');
+            }
+            return;
+        }
+
+        const tab = e.target.closest('[data-level]');
+        if (tab) { showLevel(Number(tab.dataset.level)); return; }
+
+        const actionEl = e.target.closest('[data-action]');
+        if (!actionEl) return;
+        switch (actionEl.dataset.action) {
+            case 'share': {
+                const link = actionEl.dataset.link;
+                if (navigator.share) { try { await navigator.share({ title: 'RND Staking', url: link }); } catch { /* cancelled */ } }
+                else { try { await navigator.clipboard.writeText(link); showToast('Referral link copied!'); } catch { showToast('Copy failed.', 'error'); } }
+                break;
+            }
+            case 'more-members':
+                levels[activeLevel].visible += MEMBERS_PAGE;
+                renderMembers();
+                break;
+            case 'more-history':
+                loadHistory(false);
+                break;
+            case 'refresh':
+                refreshMembers();
+                loadHistory(true);
+                break;
+            case 'retry':
+                levels[activeLevel] = { status: 'idle', data: [], visible: MEMBERS_PAGE, promise: null };
+                showLevel(activeLevel);
+                break;
+        }
+    });
+}
+
+// ============================================================
+// LIFECYCLE
+// ============================================================
+function cleanup() {
+    unsubscribers.forEach(off => { try { off(); } catch { /* ignore */ } });
+    unsubscribers = [];
+    clearTimeout(renderTimer);
+}
+
+function start(user) {
+    if (currentUserId === user.uid) return; // duplicate auth event par dobara start nahi
+    cleanup();
+    currentUserId = user.uid;
+    summary = {};
+    received = new Set();
+    shellBuilt = false;
+    lastEarningsSig = null;
+    showSkeleton();
+    startSummaryListeners(user.uid);
+}
+
+setupSidebar();
+setupEvents();
+
+// Connection indicator in the top bar
+onValue(ref(db, '.info/connected'), (snap) => {
+    const el = $('liveIndicator');
+    if (!el) return;
+    const online = snap.val() === true;
+    el.classList.toggle('offline', !online);
+    const t = el.querySelector('.live-text');
+    if (t) t.textContent = online ? 'Live' : 'Offline';
+});
+
+onAuthStateChanged(auth, (user) => {
+    if (!user) {
+        cleanup();
+        window.location.href = 'login.html';
+        return;
+    }
+    try {
+        start(user);
+    } catch (err) {
+        console.error('Error in auth handler:', err);
+        showLoadError();
+    }
+});
+
+window.addEventListener('pagehide', cleanup);
