@@ -1,0 +1,82 @@
+/* =========================================================
+   RND Staking - My Profile Page (v3, 2026 redesign)
+   Loaded AFTER dashboard.css (app shell, tokens, cards, toasts).
+   ========================================================= */
+#profileContent{display:grid;gap:18px}
+#profileContent>*{min-width:0}
+
+/* ---- Hero ---- */
+.pf-hero{display:flex;align-items:center;gap:18px;position:relative;overflow:hidden}
+.pf-hero::after{content:"";position:absolute;right:-60px;top:-60px;width:220px;height:220px;border-radius:50%;background:radial-gradient(circle,var(--rnd-green-soft),transparent 70%);pointer-events:none}
+.pf-avatar{width:72px;height:72px;flex-shrink:0;border-radius:20px;display:grid;place-items:center;font:800 2rem var(--rnd-font-display);color:#04140b;background:linear-gradient(135deg,var(--rnd-mint),var(--rnd-green-2));box-shadow:0 12px 30px -12px var(--rnd-green)}
+.pf-id{min-width:0}
+.pf-name{font:800 1.45rem var(--rnd-font-display);margin:0 0 6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pf-meta{display:flex;flex-wrap:wrap;gap:8px 14px;font-size:.82rem;color:var(--rnd-muted);align-items:center}
+.pf-rank{padding:4px 12px;border-radius:99px;font-weight:700;background:var(--rnd-gold-soft);color:var(--rnd-gold)}
+.pf-banned{padding:4px 12px;border-radius:99px;font-weight:700;background:var(--rnd-red-soft);color:var(--rnd-red)}
+
+/* ---- Stats ---- */
+.pf-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.pf-stat{padding:14px 16px;border-radius:14px;background:var(--rnd-surface);border:1px solid var(--rnd-border);min-width:0}
+.pf-stat span{display:block;font-size:.76rem;color:var(--rnd-muted);margin-bottom:4px}
+.pf-stat strong{display:block;font:800 1.2rem var(--rnd-font-display);font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* ---- Layout ---- */
+.pf-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start}
+.pf-col{display:grid;gap:18px;min-width:0}
+.pf-col>*{min-width:0}
+
+/* ---- IDs ---- */
+.id-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 0;border-bottom:1px solid var(--rnd-border)}
+.id-row:last-child{border-bottom:0}
+.id-row>div{min-width:0}
+.id-label{display:block;font-size:.74rem;color:var(--rnd-dim);margin-bottom:2px}
+.id-row code{display:block;font-size:.84rem;color:var(--rnd-mint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.copy-btn{flex-shrink:0;width:38px;height:38px;border-radius:10px;border:1px solid var(--rnd-border-2);background:var(--rnd-bg-2);color:var(--rnd-mint);cursor:pointer}
+.copy-btn:hover{background:var(--rnd-green-soft)}
+
+/* ---- Security ---- */
+.sec-row{display:flex;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid var(--rnd-border)}
+.sec-row:last-child{border-bottom:0}
+.sec-ico{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;flex-shrink:0}
+.sec-row.ok .sec-ico{background:var(--rnd-green-soft);color:var(--rnd-green)}
+.sec-row.warn .sec-ico{background:var(--rnd-gold-soft);color:var(--rnd-gold)}
+.sec-main{flex:1;min-width:0}
+.sec-title{font-weight:600;font-size:.88rem}
+.sec-sub{font-size:.76rem;color:var(--rnd-dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sec-cta{flex-shrink:0;padding:6px 12px;border-radius:9px;font-size:.76rem;font-weight:700;text-decoration:none;background:var(--rnd-green-soft);color:var(--rnd-mint)}
+.sec-badge{flex-shrink:0;font-size:.72rem;font-weight:700;color:var(--rnd-muted)}
+.sec-row.ok .sec-badge{color:var(--rnd-green)}
+
+/* ---- Forms ---- */
+.form-label{display:block;font-size:.84rem;font-weight:600;margin-bottom:8px}
+.form-hint{display:block;margin-top:6px;font-size:.76rem;color:var(--rnd-dim)}
+.pf-btn{width:100%;height:50px;margin-top:16px}
+.pf-btn:disabled{opacity:.6;cursor:not-allowed;transform:none;box-shadow:none}
+.form-msg{display:none;margin-top:12px;padding:9px 12px;border-radius:10px;font-size:.82rem}
+.form-msg.show{display:block}
+.form-msg.error{color:var(--rnd-red);background:var(--rnd-red-soft)}
+.form-msg.success{color:var(--rnd-green);background:var(--rnd-green-soft)}
+.form-msg.info{color:var(--rnd-blue);background:var(--rnd-blue-soft)}
+.pwd-wrap{position:relative}
+.pwd-wrap .form-control-custom{padding-right:48px}
+.pwd-eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:38px;height:38px;border:0;border-radius:9px;background:transparent;color:var(--rnd-muted);cursor:pointer}
+.cur-email{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-bottom:14px;padding:10px 12px;border-radius:12px;background:var(--rnd-bg-2);border:1px solid var(--rnd-border-2);font-size:.82rem}
+.cur-email span:first-child{color:var(--rnd-dim);width:100%}
+.cur-email strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.vbadge{padding:2px 9px;border-radius:99px;font-size:.68rem;font-weight:700;background:var(--rnd-gold-soft);color:var(--rnd-gold)}
+.vbadge.ok{background:var(--rnd-green-soft);color:var(--rnd-green)}
+.pw-rules{list-style:none;margin:10px 0 12px;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 10px;font-size:.74rem;color:var(--rnd-dim)}
+.pw-rules li{display:flex;align-items:center;gap:5px}
+.pw-rules li.ok{color:var(--rnd-green)}
+.link-btn{display:block;margin:12px auto 0;border:0;background:none;color:var(--rnd-mint);font-size:.8rem;font-weight:600;cursor:pointer;padding:6px 0;text-align:center}
+.link-btn:disabled{opacity:.5;cursor:not-allowed}
+
+@media (max-width:1100px){.pf-grid{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:760px){.pf-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:480px){
+  .pf-hero{flex-direction:column;text-align:center}
+  .pf-meta{justify-content:center}
+  .pf-name{white-space:normal}
+  .pw-rules{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
