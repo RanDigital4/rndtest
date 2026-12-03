@@ -1,0 +1,87 @@
+/* =========================================================
+   RND Staking - Rank Reward Page (v2, 2026 redesign)
+   Loaded AFTER dashboard.css (app shell, tokens, cards, toasts).
+   ========================================================= */
+
+/* ====== HERO ====== */
+.rk-hero{position:relative;overflow:hidden;isolation:isolate;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:20px;align-items:center;padding:24px;border-radius:var(--rnd-radius-lg);background:linear-gradient(135deg,#2a2210 0%,#14192c 55%,#0a1426 100%);border:1px solid rgba(251,191,36,.25)}
+.rk-hero::after{content:"";position:absolute;z-index:-1;left:-100px;top:-120px;width:360px;height:360px;border-radius:50%;background:radial-gradient(circle,rgba(251,191,36,.22),transparent 65%)}
+.rk-hero-main{display:flex;align-items:center;gap:16px;min-width:0}
+.rk-badge{width:68px;height:68px;border-radius:20px;display:grid;place-items:center;font-size:2rem;flex-shrink:0;background:rgba(251,191,36,.14);border:1px solid rgba(251,191,36,.35)}
+.rk-label{font-size:.8rem;color:var(--rnd-muted)}
+.rk-name{font:800 1.8rem var(--rnd-font-display);color:var(--rnd-gold);line-height:1.15}
+.rk-sub{font-size:.8rem;color:var(--rnd-muted);margin-top:2px}
+.rk-hero-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.rs{padding:14px;border-radius:14px;background:rgba(6,10,20,.45);border:1px solid var(--rnd-border)}
+.rs .n{font:800 1.25rem var(--rnd-font-display);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rs .l{font-size:.74rem;color:var(--rnd-muted)}
+.rs.gold .n{color:var(--rnd-gold)}
+
+/* ====== NEXT REWARD ====== */
+.rk-next{padding:20px;border-radius:var(--rnd-radius);background:var(--rnd-surface);border:1px solid var(--rnd-border-2)}
+.rk-next .section-head{flex-wrap:wrap}
+.two-bars{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.bar-head{display:flex;justify-content:space-between;gap:10px;font-size:.84rem;color:var(--rnd-muted);margin-bottom:6px}
+.bar-head b{color:var(--rnd-text);font-variant-numeric:tabular-nums;white-space:nowrap}
+.pbar{height:10px;border-radius:99px;background:rgba(148,163,184,.14);overflow:hidden}
+.pbar i{display:block;height:100%;border-radius:inherit;transition:width .5s ease}
+.pbar.tb i{background:linear-gradient(90deg,#2563eb,var(--rnd-blue))}
+.pbar.pk i{background:linear-gradient(90deg,#d97706,var(--rnd-gold))}
+.pbar.ok i{background:linear-gradient(90deg,var(--rnd-green-2),var(--rnd-mint))}
+.bar-foot{font-size:.76rem;color:var(--rnd-dim);margin-top:6px}
+.bar-foot a{color:var(--rnd-mint);font-weight:600}
+.ok-t{color:var(--rnd-green);font-weight:600}
+.rk-done{display:flex;align-items:center;gap:10px;color:var(--rnd-gold);font-weight:700}
+.rk-done i{font-size:1.4rem}
+
+/* ====== STATUS PILLS ====== */
+.st-pill{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:99px;font-size:.72rem;font-weight:700;white-space:nowrap}
+.st-achieved{background:var(--rnd-green-soft);color:var(--rnd-green)}
+.st-eligible{background:var(--rnd-cyan-soft);color:var(--rnd-cyan)}
+.st-package_pending{background:var(--rnd-gold-soft);color:var(--rnd-gold)}
+.st-business_pending{background:var(--rnd-blue-soft);color:var(--rnd-blue)}
+.st-both_pending{background:rgba(148,163,184,.1);color:var(--rnd-muted)}
+
+/* ====== RANK CARDS ====== */
+.rk-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.rk-card{padding:18px;border-radius:var(--rnd-radius);background:var(--rnd-surface);border:1px solid var(--rnd-border);min-width:0}
+.rk-card.achieved{border-color:rgba(34,197,94,.35);background:linear-gradient(180deg,rgba(34,197,94,.06),var(--rnd-surface) 60%)}
+.rk-card.eligible{border-color:rgba(34,211,238,.4)}
+.rk-card-head{display:flex;align-items:center;gap:12px;margin-bottom:14px;flex-wrap:wrap}
+.rk-ico{width:44px;height:44px;border-radius:13px;display:grid;place-items:center;font-size:1.4rem;background:rgba(255,255,255,.05);border:1px solid var(--rnd-border-2);flex-shrink:0}
+.rk-title{min-width:0;flex:1}
+.rk-title b{display:block;font-size:1rem}
+.rk-title span{font-size:.78rem;color:var(--rnd-gold)}
+.rk-bars{display:grid;gap:12px}
+.rk-credited{margin-top:12px;font-size:.76rem;color:var(--rnd-green)}
+
+/* ====== BOTTOM ====== */
+.rk-bottom{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}
+.rk-bottom>*{min-width:0}
+.rk-rules{list-style:none;margin:0;padding:0;display:grid;gap:10px;font-size:.86rem;color:var(--rnd-muted)}
+.rk-rules li{display:flex;gap:9px}
+.rk-rules i{color:var(--rnd-mint);margin-top:2px}
+.rk-rules b{color:var(--rnd-text)}
+.h-item{display:flex;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid var(--rnd-border)}
+.h-item:last-child{border-bottom:0}
+.h-ico{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;background:var(--rnd-gold-soft);flex-shrink:0}
+.h-main{min-width:0;flex:1}
+.h-main b{display:block;font-size:.9rem}
+.h-main span{font-size:.74rem;color:var(--rnd-dim)}
+.h-amt{font-weight:800;color:var(--rnd-green);white-space:nowrap}
+
+@media (max-width:1100px){
+  .rk-hero{grid-template-columns:minmax(0,1fr)}
+  .rk-bottom{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:760px){
+  .rk-grid{grid-template-columns:minmax(0,1fr)}
+  .two-bars{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:520px){
+  .rk-hero{padding:18px}
+  .rk-hero-stats{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .rk-hero-stats .rs:last-child{grid-column:1/-1}
+  .rk-name{font-size:1.5rem}
+  .rk-badge{width:56px;height:56px;font-size:1.6rem}
+}
