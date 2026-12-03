@@ -39,6 +39,8 @@
 // 4. NEW: Swap Wallet (USDT) card. Missing field = 0 (no migration).
 // 5. Removed the unused dashboard transfer code (Send Money lives on
 //    transfer.html, which will be fixed in its own step).
+// v13.1: "Recent Transactions" card removed from the dashboard
+//    (the full list is on transactions.html). Nothing else changed.
 // ============================================================
 
 import { initializeApp } from "firebase/app";
@@ -972,14 +974,8 @@ function renderDashboard(uid) {
         </div>
       </section>
 
-      <!-- RECENT TX + REFERRAL -->
+      <!-- REFERRAL (Recent Transactions removed — full list is on transactions.html) -->
       <section class="section two-col">
-        <div class="card-glass">
-          <div class="section-head"><h2><i class="bi bi-clock-history"></i>Recent Transactions</h2><a href="transactions.html">View all</a></div>
-          <div class="tx-list" id="recentTxList"><div class="empty"><span class="spinner-border spinner-border-sm"></span> Loading...</div></div>
-        </div>
-
-        <div class="stack">
           <div class="card-glass">
             <div class="section-head"><h2><i class="bi bi-cash-stack"></i>Referral Commissions</h2><a href="referrals.html">Details</a></div>
             ${[1, 2, 3, 4, 5].map((i) => `
@@ -1000,7 +996,6 @@ function renderDashboard(uid) {
               <button type="button" id="nativeShareBtn"><i class="bi bi-share"></i>Share</button>
             </div>
           </div>
-        </div>
       </section>
 
       <!-- TEAM BY LEVEL -->
@@ -1152,10 +1147,9 @@ async function loadDashboard(user) {
     // 5. Daily release (only runs a transaction when something is due)
     await processDailyRelease(uid);
 
-    // 6. Render + live wallet listeners + recent transactions
+    // 6. Render + live wallet listeners
     renderDashboard(uid);
     attachLive(uid);
-    loadRecentTransactions(uid);
 
     // 7. Retry unfinished referral commissions in the background
     runPendingCommissions(uid).catch((err) => console.warn('Commission retry failed:', err));
