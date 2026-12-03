@@ -1,0 +1,150 @@
+/* =========================================================
+   RND Staking - Buy Package Page (v2, 2026 redesign)
+   Loaded AFTER dashboard.css (app shell, tokens, cards, toasts).
+   ========================================================= */
+
+[hidden]{display:none!important}
+
+/* ====== WALLET STRIP ====== */
+.bp-wallets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.bp-wallet{
+  display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:14px;min-width:0;
+  background:var(--rnd-surface);border:1px solid var(--rnd-border);border-top:3px solid var(--accent);
+}
+.bp-wallet.deposit{--accent:var(--rnd-green);--soft:var(--rnd-green-soft)}
+.bp-wallet.referral{--accent:var(--rnd-gold);--soft:var(--rnd-gold-soft)}
+.bp-wallet.swap{--accent:var(--rnd-cyan);--soft:var(--rnd-cyan-soft)}
+.bp-wallet .wi{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;flex-shrink:0;background:var(--soft);color:var(--accent);font-size:1.1rem}
+.bp-wallet .wl{font-size:.78rem;color:var(--rnd-muted)}
+.bp-wallet .wv{font:800 1.15rem var(--rnd-font-display);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bp-wallet>div:last-child{min-width:0}
+
+/* ====== PLAN CARDS ====== */
+.plan-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.plan-card{
+  position:relative;display:flex;flex-direction:column;padding:20px;border-radius:var(--rnd-radius-lg);cursor:pointer;
+  background:var(--rnd-surface);border:2px solid var(--rnd-border);transition:border-color .2s,transform .2s,background .2s;
+  text-align:left;color:inherit;font:inherit;width:100%;
+}
+.plan-card:hover{transform:translateY(-3px);border-color:var(--rnd-border-2)}
+.plan-card.selected{border-color:var(--pc);background:linear-gradient(180deg,var(--pcs),var(--rnd-surface) 60%)}
+.plan-card.p6{--pc:var(--rnd-green);--pcs:rgba(34,197,94,.1)}
+.plan-card.p12{--pc:var(--rnd-gold);--pcs:rgba(251,191,36,.1)}
+.plan-card.p18{--pc:var(--rnd-pink);--pcs:rgba(244,114,182,.1)}
+.plan-card .pc-check{position:absolute;top:14px;right:14px;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;border:2px solid var(--rnd-border-2);color:transparent;font-size:.85rem}
+.plan-card.selected .pc-check{background:var(--pc);border-color:var(--pc);color:#04140b}
+.plan-card .pc-name{font-size:.78rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--pc)}
+.plan-card .pc-bonus{font:800 2.2rem/1 var(--rnd-font-display);margin:12px 0 2px}
+.plan-card .pc-bonus small{font-size:.9rem;color:var(--rnd-muted);font-weight:600;margin-left:4px}
+.plan-card .pc-min{font-size:.86rem;color:var(--rnd-muted)}
+.plan-card .pc-min b{color:#fff}
+.plan-card ul{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:7px;font-size:.84rem;color:var(--rnd-text)}
+.plan-card li{display:flex;gap:8px}
+.plan-card li i{color:var(--pc)}
+.plan-card .pc-example{margin-top:14px;padding:10px 12px;border-radius:10px;background:var(--rnd-bg-2);font-size:.78rem;color:var(--rnd-muted)}
+.plan-card .pc-example b{color:var(--rnd-text)}
+
+/* ====== PURCHASE PANEL ====== */
+.buy-layout{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr);gap:18px;align-items:start}
+.buy-layout>*{min-width:0}
+.field-label{display:block;font-size:.84rem;font-weight:600;margin-bottom:8px}
+.amount-wrap{position:relative}
+.amount-wrap .cur{position:absolute;left:16px;top:50%;transform:translateY(-50%);color:var(--rnd-dim);font-weight:700}
+.amount-input{
+  width:100%;height:56px;padding:0 70px 0 34px;border-radius:14px;background:var(--rnd-bg-2);color:#fff;
+  border:1px solid var(--rnd-border-2);font:800 1.4rem var(--rnd-font-display);font-variant-numeric:tabular-nums;
+}
+.amount-input:focus{outline:none;border-color:var(--rnd-mint);box-shadow:0 0 0 4px rgba(52,211,153,.14)}
+.amount-input::-webkit-outer-spin-button,.amount-input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.amount-input[type=number]{-moz-appearance:textfield}
+.amount-wrap .unit{position:absolute;right:16px;top:50%;transform:translateY(-50%);font-size:.78rem;font-weight:700;color:var(--rnd-muted)}
+.quick-amounts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.quick-amounts button{padding:7px 12px;border-radius:99px;border:1px solid var(--rnd-border-2);background:rgba(255,255,255,.03);color:var(--rnd-text);font-size:.8rem;font-weight:600;cursor:pointer}
+.quick-amounts button:hover{background:var(--rnd-green-soft);border-color:transparent;color:var(--rnd-mint)}
+.field-error{display:none;margin-top:8px;font-size:.82rem;color:var(--rnd-red)}
+.field-error.show{display:block}
+
+/* Payment methods */
+.pay-methods{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:6px}
+.pay-method{
+  position:relative;display:flex;flex-direction:column;gap:4px;padding:14px;border-radius:14px;cursor:pointer;
+  background:var(--rnd-bg-2);border:2px solid var(--rnd-border);transition:border-color .15s,background .15s;min-width:0;
+}
+.pay-method input{position:absolute;opacity:0;pointer-events:none}
+.pay-method:hover{border-color:var(--rnd-border-2)}
+.pay-method.selected{border-color:var(--rnd-mint);background:rgba(52,211,153,.06)}
+.pay-method .pm-title{display:flex;align-items:center;gap:8px;font-weight:700;font-size:.9rem;flex-wrap:wrap}
+.pay-method .pm-sub{font-size:.76rem;color:var(--rnd-muted)}
+.pay-method .pm-tag{margin-left:auto;font-size:.66rem;font-weight:700;padding:2px 7px;border-radius:99px;background:var(--rnd-cyan-soft);color:var(--rnd-cyan)}
+.pay-method.disabled{opacity:.55}
+.pm-dots{display:inline-flex;gap:3px}
+.pm-dots span{width:10px;height:10px;border-radius:50%;background:var(--c)}
+
+/* Breakdown */
+.bp-rows{margin-top:4px}
+.bp-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--rnd-border);font-size:.88rem}
+.bp-row:last-child{border-bottom:0}
+.bp-row .k{display:flex;align-items:center;gap:8px;color:var(--rnd-muted);min-width:0}
+.bp-row .k .dot{width:9px;height:9px;border-radius:50%;flex-shrink:0;background:var(--c)}
+.bp-row .v{font-weight:700;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.bp-row .v small{display:block;font-size:.72rem;font-weight:500;color:var(--rnd-dim)}
+.bp-row .v small.bad{color:var(--rnd-red)}
+.bp-row .v small.good{color:var(--rnd-green)}
+.bp-row.total{margin-top:4px;padding:12px 14px;border:0;border-radius:12px;background:var(--rnd-green-soft)}
+.bp-row.total .k,.bp-row.total .v{color:var(--rnd-mint);font-size:.96rem}
+.bp-row.rnd .v{color:var(--rnd-blue)}
+
+.buy-btn{width:100%;height:54px;margin-top:16px;font-size:1rem}
+.buy-btn:disabled{opacity:.5;cursor:not-allowed;transform:none!important;box-shadow:none!important}
+.buy-hint{margin-top:10px;font-size:.8rem;color:var(--rnd-dim);text-align:center}
+.alert-box{display:none;margin-top:12px;padding:11px 13px;border-radius:12px;font-size:.84rem;line-height:1.45}
+.alert-box.show{display:flex;gap:9px}
+.alert-box.error{color:var(--rnd-red);background:var(--rnd-red-soft);border:1px solid rgba(248,113,113,.25)}
+.alert-box.info{color:var(--rnd-blue);background:var(--rnd-blue-soft);border:1px solid rgba(96,165,250,.25)}
+
+/* ====== PACKAGE HISTORY ====== */
+.pkg-list{display:grid;gap:12px}
+.pkg-item{padding:16px;border-radius:14px;background:var(--rnd-bg-2);border:1px solid var(--rnd-border)}
+.pkg-top{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:8px 16px}
+.pkg-name{font-weight:700}
+.pkg-date{font-size:.76rem;color:var(--rnd-dim)}
+.pkg-amount{font:800 1.15rem var(--rnd-font-display);text-align:right}
+.pkg-amount small{display:block;font:500 .78rem var(--rnd-font);color:var(--rnd-blue)}
+.pkg-status{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:99px;font-size:.72rem;font-weight:700;margin-top:6px}
+.pkg-status.active{background:var(--rnd-green-soft);color:var(--rnd-green)}
+.pkg-status.completed{background:var(--rnd-blue-soft);color:var(--rnd-blue)}
+.pkg-progress{height:7px;border-radius:99px;background:rgba(148,163,184,.12);margin-top:12px;overflow:hidden}
+.pkg-progress i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,var(--rnd-green-2),var(--rnd-mint))}
+.pkg-meta{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:10px;font-size:.78rem;color:var(--rnd-muted)}
+.pkg-meta b{color:var(--rnd-text);font-variant-numeric:tabular-nums}
+.pkg-paid{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.pkg-paid span{font-size:.72rem;padding:3px 8px;border-radius:99px;background:rgba(255,255,255,.04);border:1px solid var(--rnd-border);color:var(--rnd-muted)}
+.load-more{display:block;margin:14px auto 0}
+
+/* ====== CONFIRM MODAL ====== */
+.modal-backdrop-x{position:fixed;inset:0;z-index:200;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(2,6,14,.7);backdrop-filter:blur(4px)}
+.modal-backdrop-x.open{display:flex}
+.modal-x{width:100%;max-width:440px;max-height:calc(100vh - 32px);overflow:auto;padding:24px;border-radius:var(--rnd-radius-lg);background:var(--rnd-surface-2);border:1px solid var(--rnd-border-2);box-shadow:0 30px 60px -20px rgba(0,0,0,.8)}
+.modal-x h3{font-size:1.2rem;display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.modal-x h3 i{color:var(--rnd-mint)}
+.modal-note{display:flex;gap:8px;margin-top:12px;font-size:.8rem;color:var(--rnd-dim)}
+.modal-note i{color:var(--rnd-mint)}
+.modal-actions{display:grid;grid-template-columns:1fr 1.4fr;gap:10px;margin-top:18px}
+
+/* ====== RESPONSIVE ====== */
+@media (max-width:1100px){
+  .buy-layout{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:900px){
+  .plan-grid{grid-template-columns:minmax(0,1fr)}
+  .plan-card ul{grid-template-columns:1fr 1fr}
+}
+@media (max-width:640px){
+  .bp-wallets{grid-template-columns:minmax(0,1fr)}
+  .bp-wallet{padding:12px 14px}
+  .pay-methods{grid-template-columns:minmax(0,1fr)}
+  .plan-card{padding:16px}
+  .plan-card .pc-bonus{font-size:1.9rem}
+  .plan-card ul{grid-template-columns:1fr}
+  .modal-actions{grid-template-columns:1fr}
+}
