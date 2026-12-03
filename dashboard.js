@@ -41,6 +41,8 @@
 //    transfer.html, which will be fixed in its own step).
 // v13.1: "Recent Transactions" card removed from the dashboard
 //    (the full list is on transactions.html). Nothing else changed.
+// v13.2: Welcome chips show "Day N" (as the old dashboard), days since the
+//    ID was created and days since the first package (India date).
 // ============================================================
 
 import { initializeApp } from "firebase/app";
@@ -848,6 +850,32 @@ async function loadRecentTransactions(uid) {
 }
 
 // ============================================================
+// DAYS (India date, server time)
+// ============================================================
+function daysSince(ts) {
+    const n = num(ts);
+    if (!n) return null;
+    return Math.max(0, daysBetween(dateKey(n), todayKey()));
+}
+
+function dayInfo() {
+    let releaseDay = 0;          // old dashboard: Day N = released RND / daily release
+    let firstPkgTs = 0;
+    for (const pkg of Object.values(packages || {})) {
+        if (!pkg || typeof pkg !== 'object') continue;
+        const st = String(pkg.status || '').toLowerCase();
+        if (st !== 'active' && st !== 'completed') continue;
+        const t = num(pkg.purchaseDate || pkg.timestamp);
+        if (t && (!firstPkgTs || t < firstPkgTs)) firstPkgTs = t;
+        if (st === 'active' && num(pkg.dailyRelease) > 0) {
+            releaseDay = Math.max(releaseDay, Math.floor(num(pkg.releasedRND) / num(pkg.dailyRelease) + 1e-6));
+        }
+    }
+    return { releaseDay, joinedDays: daysSince(profile.createdAt), packageDays: firstPkgTs ? daysSince(firstPkgTs) : null };
+}
+const dayWord = (n) => `${n} day${n === 1 ? '' : 's'}`;
+
+// ============================================================
 // RENDER
 // ============================================================
 function renderSidebar(uid) {
@@ -885,6 +913,7 @@ function renderDashboard(uid) {
     const levelColors = ['var(--rnd-green)', 'var(--rnd-mint)', 'var(--rnd-blue)', 'var(--rnd-violet)', 'var(--rnd-pink)'];
     const levelPct = ['8%', '4%', '2%', '1%', '1%'];
     const shareText = encodeURIComponent('Join me on RND Staking: ' + referralLink);
+    const di = dayInfo();
 
     renderSidebar(uid);
     renderTopbar();
@@ -900,6 +929,9 @@ function renderDashboard(uid) {
               <button type="button" data-copy="${escapeHtml(uid)}" data-copy-label="User ID">Copy</button></span>
             <span class="chip rank ${isMember ? 'member' : ''}"><i class="bi bi-award"></i>${escapeHtml(rank)}</span>
             <span class="chip"><i class="bi bi-box-seam"></i>${stats.totalPackages} Package${stats.totalPackages === 1 ? '' : 's'}</span>
+            ${di.releaseDay > 0 ? `<span class="chip"><i class="bi bi-calendar-check"></i>Day ${di.releaseDay}</span>` : ''}
+            ${di.joinedDays !== null ? `<span class="chip" title="Account created ${escapeHtml(formatDateTime(p.createdAt))}"><i class="bi bi-person-check"></i>Joined ${di.joinedDays === 0 ? 'today' : dayWord(di.joinedDays) + ' ago'}</span>` : ''}
+            ${di.packageDays !== null ? `<span class="chip"><i class="bi bi-hourglass-split"></i>Package active ${di.packageDays === 0 ? 'since today' : dayWord(di.packageDays)}</span>` : ''}
           </div>
         </div>
         <div class="welcome-actions">
