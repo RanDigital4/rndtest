@@ -60,6 +60,17 @@ const db = getDatabase(app);
 // 🎯 OFFER — read from Firebase (set in Direct Offer Admin → Offer Settings)
 // ============================================================
 const OFFER_ROOT = "direct_offer";
+// Built-in offer: shown when Firebase has no offer setting yet
+// (admin page not opened yet / rules not published). Admin settings win.
+const DEFAULT_OFFER = {
+    id: "christmas_2026", name: "Christmas Offer 2026", title: "🎄 Christmas Offer",
+    percent: 10, minPackage: 0, minWithdraw: 1,
+    start: Date.parse("2026-12-15T00:00:00+05:30"),
+    end: Date.parse("2026-12-25T23:59:59.999+05:30"),
+    withdrawFrom: Date.parse("2026-12-26T00:00:00+05:30"),
+    withdrawOpen: true,
+    showUntil: Date.parse("2027-01-31T23:59:59+05:30")   // built-in offer page disappears after this
+};
 
 const DOMAIN = "https://staking.randigital.in";
 const AUTO_REFRESH_MS = 2 * 60 * 1000;      // while the offer is running
@@ -140,11 +151,22 @@ function withdrawOpenNow() {
 }
 
 // Active offer from Firebase → null when none / not set up
+function builtInOffer() {
+    return now() <= DEFAULT_OFFER.showUntil ? { ...DEFAULT_OFFER } : null;
+}
 async function loadActiveOffer() {
-    const idSnap = await get(ref(db, `${OFFER_ROOT}/active`));
-    const id = idSnap.val();
-    if (!id || typeof id !== "string" || !/^[a-z0-9_]{3,40}$/.test(id)) return null;
-    const cfg = (await get(ref(db, `${OFFER_ROOT}/${id}/config`))).val();
+    let id = null;
+    try {
+        id = (await get(ref(db, `${OFFER_ROOT}/active`))).val();
+    } catch (e) {
+        console.warn("Offer setting not readable (rules not published yet?):", e.message);
+        return builtInOffer();
+    }
+    if (id === null || id === undefined) return builtInOffer();          // never set up → built-in offer
+    if (typeof id !== "string" || id === "none" || !/^[a-z0-9_]{3,40}$/.test(id)) return null;   // admin turned it off
+    let cfg = null;
+    try { cfg = (await get(ref(db, `${OFFER_ROOT}/${id}/config`))).val(); } catch (_) { cfg = null; }
+    if (!cfg && id === DEFAULT_OFFER.id) return builtInOffer();
     if (!cfg || !(num(cfg.percent) > 0) || !(num(cfg.start) > 0) || !(num(cfg.end) > num(cfg.start))) return null;
     return {
         id, name: String(cfg.name || "Direct Offer"), title: String(cfg.title || cfg.name || "Direct Offer"),
@@ -577,7 +599,7 @@ function tickCountdown() {
     const target = status === "UPCOMING" ? START : END;
     const diff = Math.max(0, target - t);
     $("ofCount").hidden = status === "ENDED";
-    $("ofCountLabel").textContent = status === "UPCOMING" ? "until the offer starts" : status === "ACTIVE" ? "left in the offer" : `Ended on ${fDate(END)}`;
+    $("ofCountLabel").textContent = status === "UPCOMING" ? `until the offer starts on ${fDateTime(START)}` : status === "ACTIVE" ? `left in the offer • ends ${fDateTime(END)}` : `Ended on ${fDate(END)} • withdrawal ${withdrawOpenNow() ? "open now" : "opens " + fDateTime(WFROM)}`;
     const p = (n) => String(n).padStart(2, "0");
     $("cdD").textContent = p(Math.floor(diff / 86400000));
     $("cdH").textContent = p(Math.floor((diff % 86400000) / 3600000));
@@ -636,7 +658,7 @@ onAuthStateChanged(auth, async (user) => {
             return;
         }
         await initServerTime();
-        C = await loadActiveOffer().catch((e) => { console.warn("Offer settings not readable:", e.message); return null; });
+        C = await loadActiveOffer().catch((e) => { console.warn("Offer settings not readable:", e.message); return builtInOffer(); });
         if (!C) { await renderComingSoon(); return; }
         P = `${OFFER_ROOT}/${C.id}`;
         START = C.start; END = C.end; WFROM = C.withdrawFrom;
