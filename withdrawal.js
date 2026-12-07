@@ -7,8 +7,9 @@
 //            lock), wallet debit, records — all on the server. A retry with
 //            the same request ID never withdraws twice.
 //   [AUTO PAY] Small withdrawals (admin setting, default ≤50 USDT / ≤50 RND
-//            per day) are PAID INSTANTLY from the company hot wallet; the
-//            page shows "Paid ✅ + BscScan". Bigger ones wait for the admin.
+//            per day) can be paid from the company hot wallet when the admin
+//            switches Auto Pay ON. The page does NOT mention Auto Pay to users:
+//            it always says "within 2 to 24 hours" and shows "Approved".
 //   [SECURITY] If you logged in more than ~13 minutes ago, the password box
 //            also asks your ACCOUNT (login) password once (the server needs
 //            a fresh login for every withdrawal).
@@ -792,9 +793,9 @@ async function runWithdrawal(user, { walletType, amount, address, cfg, saveAddr,
     }
 
     if (r.already) showToast('✅ This withdrawal was already submitted. Nothing was deducted twice.', 'success', 7000);
-    else if (auto.status === 'paid') showToast(`✅ Paid instantly! ${fmtAmt(net, cfg)} ${cfg.currency} sent to your wallet. TX ${shortHash(auto.txHash)}`, 'success', 10000);
-    else if (auto.status === 'sent') showToast(`✅ Sent! ${fmtAmt(net, cfg)} ${cfg.currency} is on the way — waiting for blockchain confirmation.`, 'success', 10000);
-    else showToast(`✅ Withdrawal request submitted! You will receive ${fmtAmt(net, cfg)} ${cfg.currency} after the ${fee.feePercent}% fee. Admin approval within 24–48 hours.`, 'success', 9000);
+    else if (auto.status === 'paid') showToast(`✅ Withdrawal approved! ${fmtAmt(net, cfg)} ${cfg.currency} has been sent to your wallet.`, 'success', 10000);
+    else if (auto.status === 'sent') showToast(`✅ Withdrawal approved! ${fmtAmt(net, cfg)} ${cfg.currency} is on the way to your wallet.`, 'success', 10000);
+    else showToast(`✅ Withdrawal request submitted! You will receive ${fmtAmt(net, cfg)} ${cfg.currency} after the ${fee.feePercent}% fee, anytime within 2 to 24 hours.`, 'success', 9000);
     refreshUI();
     return { done: true };
 }
@@ -815,10 +816,8 @@ function buildHistoryHtml(withdrawals) {
     return `<div class="wd-history">` + withdrawals.map((w) => {
         const status = String(w.status || 'pending').toLowerCase();
         let statusHtml;
-        if (status === 'approved' || status === 'completed' || status === 'paid') statusHtml = w.paidVia === 'auto_pay'
-            ? '<span class="st st-ok"><i class="bi bi-lightning-charge-fill"></i>Paid instantly</span>'
-            : '<span class="st st-ok"><i class="bi bi-check-circle-fill"></i>Approved</span>';
-        else if (status === 'processing') statusHtml = '<span class="st st-wait"><i class="bi bi-send"></i>Sending</span>';
+        if (status === 'approved' || status === 'completed' || status === 'paid') statusHtml = '<span class="st st-ok"><i class="bi bi-check-circle-fill"></i>Approved</span>';
+        else if (status === 'processing') statusHtml = '<span class="st st-wait"><i class="bi bi-clock"></i>Processing</span>';
         else if (status === 'rejected') statusHtml = '<span class="st st-bad"><i class="bi bi-x-circle-fill"></i>Rejected' + (w.refunded ? ' · Refunded' : '') + '</span>';
         else statusHtml = '<span class="st st-wait"><i class="bi bi-clock"></i>Pending</span>';
 
@@ -940,9 +939,7 @@ function renderWithdrawalUI() {
           <div id="feePreview"></div>
           <ul class="wd-rules">
             <li><i class="bi bi-check2-circle"></i><span>The full requested amount is deducted from your wallet. The fee is taken from it and you receive the rest.</span></li>
-            ${wdSettings.autoPay
-                ? `<li class="auto"><i class="bi bi-lightning-charge-fill"></i><span><b>Instant payout:</b> up to ${wdSettings.limitUSDT} USDT and ${wdSettings.limitRND} RND per day are sent to your wallet automatically within a minute. Bigger amounts are reviewed by the admin within 24–48 hours.</span></li>`
-                : `<li><i class="bi bi-check2-circle"></i><span>Requests are reviewed by the admin, usually within 24–48 hours.</span></li>`}
+            <li><i class="bi bi-check2-circle"></i><span>You will receive your withdrawal anytime within 2 to 24 hours.</span></li>
             <li><i class="bi bi-check2-circle"></i><span>If a request is rejected, the full amount is returned to the same wallet.</span></li>
             <li><i class="bi bi-check2-circle"></i><span>Deposit Wallet and locked RND cannot be withdrawn.</span></li>
           </ul>
@@ -1003,8 +1000,7 @@ function updateFeePreview() {
         ? `<div class="wd-closed"><i class="bi bi-lock-fill"></i><span>${escapeHtml(wdSettings.closedMessage || (s.walletType === 'rndWallet'
             ? 'RND withdrawal is closed right now. You can swap RND to USDT and withdraw USDT.'
             : 'This withdrawal is closed right now. Please try again later.'))}${s.walletType === 'rndWallet' ? ' <a href="swap.html">Go to Swap →</a>' : ''}</span></div>`
-        : (wdSettings.autoPay && !s.error && s.amount > 0 && s.amount <= (WITHDRAW_CONFIG[s.walletType].currency === 'RND' ? wdSettings.limitRND : wdSettings.limitUSDT)
-            ? `<div class="wd-instant"><i class="bi bi-lightning-charge-fill"></i><span>Eligible for <b>instant payout</b> (daily limit ${WITHDRAW_CONFIG[s.walletType].currency === 'RND' ? wdSettings.limitRND : wdSettings.limitUSDT} ${WITHDRAW_CONFIG[s.walletType].currency}).</span></div>` : '');
+        : '';
     const btn = document.getElementById('withdrawBtn');
     if (btn && !isSubmitting) btn.disabled = closed;
 }
