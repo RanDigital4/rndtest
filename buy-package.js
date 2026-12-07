@@ -46,6 +46,12 @@
 //   sends: plan, amount, payment method and a request ID (a retry of the
 //   same attempt can never buy twice).
 // - Same plans, same numbers, same design, same history.
+//
+// v5 (8 Dec 2026): 6 MONTHS FIXED PACKAGE
+// - New 4th plan "6 Months Fixed": 40% bonus, minimum $10, no maximum.
+//   All RND stays locked 180 days, then 100% is released in one go to the
+//   RND Wallet (the server does it — plan id 'fixed6').
+// - Package History shows "Fixed", the unlock date and the days left.
 // ============================================================
 
 import { initializeApp } from "firebase/app";
@@ -81,7 +87,9 @@ const fns = getFunctions(app, 'asia-southeast1');
 const PLANS = [
     { id: '6months',  name: '6 Months Plan',  days: 180, bonus: 25,  minAmount: 10,  css: 'p6' },
     { id: '12months', name: '12 Months Plan', days: 365, bonus: 60,  minAmount: 100, css: 'p12' },
-    { id: '18months', name: '18 Months Plan', days: 540, bonus: 100, minAmount: 200, css: 'p18' }
+    { id: '18months', name: '18 Months Plan', days: 540, bonus: 100, minAmount: 200, css: 'p18' },
+    // v5: FIXED — locked 180 days, then ALL RND released at once (server: plan 'fixed6')
+    { id: 'fixed6',   name: '6 Months Fixed', days: 180, bonus: 40,  minAmount: 10,  css: 'pfx', fixed: true }
 ];
 
 // ============================================================
@@ -214,6 +222,21 @@ async function fetchRate() {
     return v > 0;
 }
 
+// Fixed plan: unlock date (India date, same as the server: today + 180 days)
+function unlockDateText(fromTs, days) {
+    return new Date(num(fromTs) + days * 86400000).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' });
+}
+function fixedUnlockText(p) {
+    if (p.maturityDate && /^\d{4}-\d{2}-\d{2}$/.test(p.maturityDate)) {
+        return new Date(p.maturityDate + 'T00:00:00+05:30').toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' });
+    }
+    return unlockDateText(p.purchaseDate || p.timestamp, num(p.planDays) || 180);
+}
+function fixedDaysLeft(p) {
+    const end = p.maturityDate ? Date.parse(p.maturityDate + 'T00:00:00+05:30') : num(p.purchaseDate || p.timestamp) + (num(p.planDays) || 180) * 86400000;
+    return Math.max(0, Math.ceil((end - Date.now()) / 86400000));
+}
+
 // ============================================================
 // STAKING CALCULATION (unchanged formula)
 // ============================================================
@@ -224,7 +247,7 @@ function calculateStaking(usdtAmount, price, plan) {
     const baseRND = round8(usdtAmount / price);
     const bonusRND = round8(baseRND * (plan.bonus / 100));
     const totalRND = round8(baseRND + bonusRND);
-    const dailyRelease = round8(totalRND / plan.days);
+    const dailyRelease = plan.fixed ? 0 : round8(totalRND / plan.days);
     return { baseRND, bonusRND, totalRND, dailyRelease };
 }
 
@@ -351,7 +374,11 @@ function breakdownHtml(v, forConfirm) {
     }
     if (v.staking && v.staking.totalRND > 0) {
         rows.push(`<div class="bp-row rnd"><span class="k">You will receive</span><span class="v">${fmtRnd(v.staking.totalRND, 2)}<small>${fmtRnd(v.staking.baseRND, 2)} + ${selectedPlan.bonus}% bonus</small></span></div>`);
-        rows.push(`<div class="bp-row rnd"><span class="k">Daily release</span><span class="v">${fmtRnd(v.staking.dailyRelease)}<small>for ${selectedPlan.days} days, from tomorrow</small></span></div>`);
+        if (selectedPlan.fixed) {
+            rows.push(`<div class="bp-row rnd"><span class="k">Release</span><span class="v">All on ${escapeHtml(unlockDateText(Date.now(), selectedPlan.days))}<small>locked ${selectedPlan.days} days, then 100% to RND Wallet</small></span></div>`);
+        } else {
+            rows.push(`<div class="bp-row rnd"><span class="k">Daily release</span><span class="v">${fmtRnd(v.staking.dailyRelease)}<small>for ${selectedPlan.days} days, from tomorrow</small></span></div>`);
+        }
     }
     rows.push(`<div class="bp-row total"><span class="k">Total payment</span><span class="v">${v.amount > 0 ? fmtUsd(v.amount) : '—'}</span></div>`);
     return rows.join('');
@@ -423,6 +450,9 @@ function packageCardHtml(p) {
     const remaining = num(p.remainingRND);
     const progress = total > 0 ? Math.min(100, released / total * 100) : 0;
     const active = p.status === 'active';
+    const isFixed = p.releaseType === 'fixed';
+    const daysLeft = isFixed ? fixedDaysLeft(p) : 0;
+    const lockPct = isFixed ? (active ? Math.min(100, Math.max(0, (1 - daysLeft / (num(p.planDays) || 180)) * 100)) : 100) : 0;
     const paid = [];
     if (num(p.depositWalletPaid) > 0) paid.push(`Deposit ${fmtUsd(p.depositWalletPaid)}`);
     if (num(p.referralWalletPaid) > 0) paid.push(`Referral ${fmtUsd(p.referralWalletPaid)}`);
@@ -434,11 +464,15 @@ function packageCardHtml(p) {
             <div class="pkg-name">${escapeHtml(p.planName || 'Package')}</div>
             <div class="pkg-date">${escapeHtml(formatDateTime(p.purchaseDate || p.timestamp))}</div>
             <span class="pkg-status ${active ? 'active' : 'completed'}"><i class="bi ${active ? 'bi-play-circle' : 'bi-check-circle'}"></i>${active ? 'Active' : 'Completed'}</span>
+            ${isFixed ? `<span class="pkg-status fixed"><i class="bi bi-lock-fill"></i>Fixed</span>` : ''}
           </div>
           <div class="pkg-amount">${fmtUsd(p.usdtAmount)}<small>${fmtRnd(total, 2)}</small></div>
         </div>
-        <div class="pkg-progress" title="${progress.toFixed(1)}% released"><i style="width:${progress.toFixed(2)}%"></i></div>
+        ${isFixed
+            ? `<div class="pkg-progress fixed" title="${lockPct.toFixed(1)}% of lock time passed"><i style="width:${lockPct.toFixed(2)}%"></i></div>`
+            : `<div class="pkg-progress" title="${progress.toFixed(1)}% released"><i style="width:${progress.toFixed(2)}%"></i></div>`}
         <div class="pkg-meta">
+          ${isFixed && active ? `<span>Unlocks <b>${escapeHtml(fixedUnlockText(p))}</b></span><span><b>${daysLeft}</b> day${daysLeft === 1 ? '' : 's'} left</span>` : ''}
           <span>Released <b>${fmtRnd(released, 2)}</b> (${progress.toFixed(1)}%)</span>
           ${remaining > 0 ? `<span>Remaining <b>${fmtRnd(remaining, 2)}</b></span>` : ''}
           ${p.dailyRelease ? `<span>Daily <b>${fmtRnd(p.dailyRelease)}</b></span>` : ''}
@@ -487,13 +521,18 @@ function renderPage() {
                 <span class="pc-name">${escapeHtml(plan.name)}</span>
                 <span class="pc-bonus">${plan.bonus}%<small>bonus</small></span>
                 <span class="pc-min">Minimum <b>$${plan.minAmount}</b> • ${plan.days} days</span>
+                ${plan.fixed ? '<span class="pc-new">NEW</span>' : ''}
                 <ul>
                   <li><i class="bi bi-check-circle-fill"></i>${plan.bonus}% bonus RND</li>
+                  ${plan.fixed ? `
+                  <li><i class="bi bi-check-circle-fill"></i>Locked ${plan.days} days</li>
+                  <li><i class="bi bi-check-circle-fill"></i>100% released on day ${plan.days}</li>
+                  <li><i class="bi bi-check-circle-fill"></i>Then swap to USDT or withdraw RND</li>` : `
                   <li><i class="bi bi-check-circle-fill"></i>Fixed daily release</li>
                   <li><i class="bi bi-check-circle-fill"></i>${plan.days} days lock</li>
-                  <li><i class="bi bi-check-circle-fill"></i>Pending release support</li>
+                  <li><i class="bi bi-check-circle-fill"></i>Pending release support</li>`}
                 </ul>
-                <span class="pc-example">$${plan.minAmount} → <b>${fmtRnd(ex.totalRND, 2)}</b> • Daily <b>${fmtRnd(ex.dailyRelease)}</b></span>
+                <span class="pc-example">$${plan.minAmount} → <b>${fmtRnd(ex.totalRND, 2)}</b> • ${plan.fixed ? `All on day <b>${plan.days}</b>` : `Daily <b>${fmtRnd(ex.dailyRelease)}</b>`}</span>
               </button>`;
           }).join('')}
         </div>
@@ -563,7 +602,7 @@ function selectPlan(planId) {
     }
     const qa = $('quickAmounts');
     if (qa) {
-        const amounts = [plan.minAmount, plan.minAmount * 2, plan.minAmount * 5, plan.minAmount * 10];
+        const amounts = plan.fixed ? [10, 100, 500, 1000] : [plan.minAmount, plan.minAmount * 2, plan.minAmount * 5, plan.minAmount * 10];
         qa.innerHTML = amounts.map((a) => `<button type="button" data-amt="${a}">$${a}</button>`).join('');
         qa.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
             input.value = b.dataset.amt;
@@ -641,7 +680,9 @@ async function confirmPurchase() {
 
         closeConfirm();
         attempt = null;
-        showToast(`${selectedPlan.name} purchased! ${fmtRnd(staking.totalRND, 2)} locked. Daily release ${fmtRnd(staking.dailyRelease)} starts tomorrow.`, 'success');
+        showToast(selectedPlan.fixed
+            ? `${selectedPlan.name} purchased! ${fmtRnd(staking.totalRND, 2)} locked till ${unlockDateText(Date.now(), selectedPlan.days)}, then fully released.`
+            : `${selectedPlan.name} purchased! ${fmtRnd(staking.totalRND, 2)} locked. Daily release ${fmtRnd(staking.dailyRelease)} starts tomorrow.`, 'success');
 
         // Commission + royalty business were done by the server in the same request
         historyShown = HISTORY_PAGE;
@@ -735,7 +776,7 @@ onAuthStateChanged(auth, async (user) => {
         renderPage();
         attachLive(user.uid);
 
-        // Pre-select a plan from ?plan=6months / 12months / 18months
+        // Pre-select a plan from ?plan=6months / 12months / 18months / fixed6
         const pre = new URLSearchParams(location.search).get('plan');
         if (pre && PLANS.some((p) => p.id === pre)) selectPlan(pre);
     } catch (error) {
