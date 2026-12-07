@@ -51,6 +51,11 @@
 //    - Unfinished referral commissions are finished by the SERVER
 //      (function retryCommission). Same IDs (comm_<pkg>_L<n>), never twice.
 //    - The page no longer writes wallets / packages / commissions itself.
+// v15 (8 Dec 2026): 6 MONTHS FIXED PACKAGE
+//    - A Fixed package (releaseType 'fixed') has no daily release. On its
+//      maturity day (maturityDate, India date) the page asks the server
+//      (claimRelease) and ALL its RND is released at once to the RND Wallet.
+//    - The release banner shows "Fixed: X RND unlocks on <date>".
 // v13.3: "Total Stake" is now added up from the user's packages (active +
 //    completed, refunded/cancelled not counted) — exactly like the Invoice
 //    page. Before, it showed the stored totalStake field, which was too low
@@ -440,6 +445,14 @@ function computeRelease(pkgs, userLastKey, today) {
             anyChange = true;
             continue;
         }
+        if (pkg.releaseType === 'fixed') {
+            // 6 Months Fixed: nothing until the maturity day, then everything (same as the server)
+            if (!isDateKey(pkg.maturityDate) || today < pkg.maturityDate) continue;
+            changes[key] = { complete: true, amount: remaining, today: remaining, pending: 0, days: 1, left: 0, fixed: true };
+            total = round8(total + remaining);
+            anyChange = true;
+            continue;
+        }
         if (daily <= 0) continue;
 
         const base = packageBaseKey(pkg, userLastKey, today);
@@ -469,11 +482,16 @@ async function processDailyRelease(uid) {
 
         const res = await httpsCallable(fns, 'claimRelease')({});
         const released = num(res.data && res.data.released);
+        const fixedDue = Object.values(pre.changes).filter((c) => c.fixed).reduce((a, c) => round8(a + c.amount), 0);
         // Fresh package data (released / remaining / status) for the stats
         const [pk, last] = await Promise.all([readSmall(`users/${uid}/packages`), readSmall(`users/${uid}/lastReleaseDate`)]);
         packages = pk || {};
         profile.lastReleaseDate = last;
-        if (released > 0) showToast(`Daily release credited: +${fmtRnd(released)} RND`, 'success');
+        if (released > 0) {
+            showToast(fixedDue > 0 && released + 1e-6 >= fixedDue
+                ? `🎉 Fixed package matured: +${fmtRnd(released)} RND released to your RND Wallet`
+                : `Daily release credited: +${fmtRnd(released)} RND`, 'success');
+        }
         return released > 0;
     } catch (err) {
         console.error('Daily release error (will retry next visit):', err);
@@ -516,12 +534,20 @@ const pkgAmount = (pkg) => num(pkg.totalAmount ?? pkg.usdtAmount);
 
 function calculateStats() {
     let locked = 0, daily = 0, active = 0, stake = 0, released = 0, invested = 0, counted = 0;
+    let fixedLocked = 0, nextUnlock = '', nextUnlockRND = 0;
     for (const pkg of Object.values(packages || {})) {
         if (!pkg || typeof pkg !== 'object') continue;
         const st = String(pkg.status || '').toLowerCase();
         if (pkg.status === 'active') {
             locked += num(pkg.remainingRND);
             daily += num(pkg.dailyRelease);
+            if (pkg.releaseType === 'fixed') {
+                fixedLocked += num(pkg.remainingRND);
+                if (isDateKey(pkg.maturityDate)) {
+                    if (!nextUnlock || pkg.maturityDate < nextUnlock) { nextUnlock = pkg.maturityDate; nextUnlockRND = num(pkg.remainingRND); }
+                    else if (pkg.maturityDate === nextUnlock) nextUnlockRND += num(pkg.remainingRND);
+                }
+            }
             active++;
             stake += pkgAmount(pkg);
         }
@@ -536,7 +562,8 @@ function calculateStats() {
         totalLockedRND: round8(locked), totalDailyRelease: round8(daily), activePackages: active,
         activeStake: round2(stake), totalInvested: round2(invested), countedPackages: counted,
         totalReleasedFromPackages: round8(released),
-        totalPackages: Object.keys(packages || {}).length
+        totalPackages: Object.keys(packages || {}).length,
+        fixedLocked: round8(fixedLocked), nextUnlock, nextUnlockRND: round8(nextUnlockRND)
     };
 }
 
@@ -731,6 +758,7 @@ function renderDashboard(uid) {
         <span class="rb-note"><i class="bi bi-info-circle"></i>Fixed daily release, credited every day (India time) until each package completes.</span>
         <span>Daily Release: <strong id="releaseWalletInfo">${fmtRnd(stats.totalDailyRelease)} RND</strong></span>
         <span>Locked: <strong id="lockedRNDInfo">${fmtRnd(lockedRnd)} RND</strong></span>
+        ${stats.fixedLocked > 0 ? `<span title="6 Months Fixed: all RND is released on the unlock day"><i class="bi bi-lock-fill" style="color:#38bdf8"></i> Fixed: <strong id="fixedInfo">${fmtRnd(stats.nextUnlockRND)} RND unlocks on ${escapeHtml(stats.nextUnlock ? new Date(stats.nextUnlock + 'T00:00:00+05:30').toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: RELEASE_TIMEZONE }) : '—')}</strong></span>` : ''}
       </div>
 
       <!-- QUICK ACTIONS -->
