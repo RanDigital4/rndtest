@@ -1,5 +1,15 @@
 // ============================================================
-// TRANSFER.JS — v10 (2026 redesign)
+// TRANSFER.JS — v11 (Cloud Functions)
+// v11 (8 Dec 2026): the transfer is done by the SERVER (Cloud Function
+//        transferFunds): transfer password check (5 wrong → 10 min lock),
+//        balance check, sender debit + receiver credit + 4 records in one
+//        write. Same IDs (TX_<request>), same history, same design.
+//        The same request ID is used again if the network drops, so a
+//        transfer can never happen twice.
+// ============================================================
+// TRANSFER.JS — v10.1 (2026 redesign)
+// v10.1: Swap Wallet (USDT) can now be transferred too — same atomic engine,
+//        money arrives in the recipient's Swap Wallet.
 // v10 (vs v9.0) — money engine UNCHANGED (one atomic update with
 // increment(); the database rejects it if the sender would go negative):
 //   [SECURITY] Transfer password now stored as a SALTED hash ("v2$...").
@@ -44,6 +54,7 @@ import {
     limitToFirst,
     limitToLast
 } from "firebase/database";
+import { getFunctions, httpsCallable } from "firebase/functions";
 
 const firebaseConfig = {
     apiKey: "AIzaSyAz-TLmOhiy-_vHHmIjW8gyIOqTR_PT9o0",
@@ -59,12 +70,13 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getDatabase(app);
+const fns = getFunctions(app, 'asia-southeast1');
 
 // ============================================================
 // Config
 // ============================================================
-const WALLET_CURRENCY = { depositWallet: 'USDT', referralWallet: 'USDT', rndWallet: 'RND' };
-const WALLET_PRECISION = { depositWallet: 2, referralWallet: 2, rndWallet: 8 };
+const WALLET_CURRENCY = { depositWallet: 'USDT', referralWallet: 'USDT', swapWallet: 'USDT', rndWallet: 'RND' };
+const WALLET_PRECISION = { depositWallet: 2, referralWallet: 2, swapWallet: 2, rndWallet: 8 };
 
 const ACTIVE_REQUESTS_KEY = 'activeTransferRequestIds';
 const WRITE_TIMEOUT_MS = 20000;               // इससे ज़्यादा लगे तो "confirming" mode
@@ -77,7 +89,7 @@ const KEY_SAFE = /^[A-Za-z0-9_-]{1,128}$/;    // Firebase path में सि�
 // ============================================================
 let currentUserId = null;
 let currentProfile = null;           // { name, username, referralCode }
-let currentBalances = { depositWallet: 0, referralWallet: 0, rndWallet: 0 };
+let currentBalances = { depositWallet: 0, referralWallet: 0, swapWallet: 0, rndWallet: 0 };
 let transferLock = false;
 let transferBusy = false;
 let pendingTransfer = null;
@@ -750,6 +762,7 @@ function openPasswordVerify(details) {
     let walletIcon = 'bi-wallet2';
     if (details.walletType === 'referralWallet') { walletClass = 'referral'; walletIcon = 'bi-coin'; }
     if (details.walletType === 'rndWallet') { walletClass = 'rnd'; walletIcon = 'bi-database'; }
+    if (details.walletType === 'swapWallet') { walletClass = 'swap'; walletIcon = 'bi-arrow-repeat'; }
 
     detailsEl.innerHTML = `
         <div class="verify-row">
@@ -787,13 +800,6 @@ async function handlePasswordVerify() {
     const btn = document.getElementById('verifyBtn');
     errorEl.classList.remove('show');
 
-    const dbLock = await getPwdLock(currentUserId);
-    if (Date.now() < Math.max(pwdLockUntil, dbLock)) {
-        const mins = Math.max(1, Math.ceil((Math.max(pwdLockUntil, dbLock) - Date.now()) / 60000));
-        errorEl.textContent = `Too many wrong attempts. Try again in ${mins} minute${mins > 1 ? 's' : ''}.`;
-        errorEl.classList.add('show');
-        return;
-    }
     if (!password) {
         errorEl.textContent = 'Password डालें';
         errorEl.classList.add('show');
@@ -804,100 +810,78 @@ async function handlePasswordVerify() {
         errorEl.classList.add('show');
         return;
     }
-
-    btn.disabled = true;
-    btn.innerHTML = '<span class="loading-spinner me-2"></span>Verifying...';
-
-    try {
-        const isValid = await verifyTransferPassword(currentUserId, password);
-        if (!isValid) {
-            const locked = await registerPwdFail(currentUserId);
-            if (locked) pwdLockUntil = Date.now() + PWD_LOCK_MS;
-            errorEl.textContent = locked ? 'Too many wrong attempts. Locked for 10 minutes.' : '❌ Incorrect transfer password';
-            errorEl.classList.add('show');
-            btn.disabled = false;
-            btn.innerHTML = '<i class="bi bi-shield-check me-2"></i>Verify & Send';
-            return;
-        }
-        pwdFails = 0;
-        clearPwdFails(currentUserId);
-
-        const details = pendingTransfer;
-        closeModal('verifyModal');
-
-        btn.disabled = false;
-        btn.innerHTML = '<i class="bi bi-shield-check me-2"></i>Verify & Send';
-
-        await executeTransfer(details);
-    } catch (err) {
-        console.error('Verify error:', err);
-        errorEl.textContent = 'Error आया।';
-        errorEl.classList.add('show');
-        btn.disabled = false;
-        btn.innerHTML = '<i class="bi bi-shield-check me-2"></i>Verify & Send';
-    }
-}
-
-// ============================================================
-// 🚀 EXECUTE TRANSFER
-// ============================================================
-async function executeTransfer(details) {
-    const user = auth.currentUser;
-    if (!user) { resetButton(); return; }
     if (transferBusy) return;
     transferBusy = true;
     transferLock = true;
 
-    const btn = document.getElementById('sendBtn');
-    if (btn) {
-        btn.disabled = true;
-        btn.className = 'btn-send btn-primary-custom sending';
-        btn.innerHTML = '<span class="loading-spinner me-2"></span>Sending...';
-    }
+    // One request ID per transfer — kept when the password is wrong or the network drops
+    if (!pendingTransfer.requestId) pendingTransfer.requestId = createNewRequestId();
+    const details = pendingTransfer;
 
-    // requestId यहीं बनता है (cancel करने पर कोई कचरा नहीं बचता)
-    const requestId = createNewRequestId();
-    addActiveRequestId(requestId);
+    btn.disabled = true;
+    btn.innerHTML = '<span class="loading-spinner me-2"></span>Sending...';
+    const sendBtn = document.getElementById('sendBtn');
+    if (sendBtn) { sendBtn.disabled = true; sendBtn.className = 'btn-send btn-primary-custom sending'; sendBtn.innerHTML = '<span class="loading-spinner me-2"></span>Sending...'; }
 
+    const keepOpen = (msg) => {
+        errorEl.textContent = msg;
+        errorEl.classList.add('show');
+        btn.disabled = false;
+        btn.innerHTML = '<i class="bi bi-shield-check me-2"></i>Verify & Send';
+        transferBusy = false;
+        transferLock = false;
+        if (sendBtn) { sendBtn.disabled = false; sendBtn.className = 'btn-send btn-primary-custom'; sendBtn.innerHTML = '<i class="bi bi-send me-2"></i> Send Money'; }
+    };
+
+    let r;
     try {
-        const result = await atomicTransfer({
-            senderUid: user.uid,
+        r = (await httpsCallable(fns, 'transferFunds', { timeout: 70000 })({
             recipientUid: details.recipient.uid,
-            amount: details.amount,
             walletType: details.walletType,
-            currency: details.currency,
-            requestId,
-            senderName: details.senderName,
-            recipientName: details.recipientName
-        });
-
-        if (result.status === 'success') {
-            showToast(`✅ ${details.amount} ${details.currency} sent to ${details.recipientName}!`, 'success');
-            const r = document.getElementById('recipientInput'); if (r) r.value = '';
-            const a = document.getElementById('amountInput'); if (a) a.value = '';
-            removeActiveRequestId(requestId);
-        } else if (result.status === 'unknown') {
-            showToast('⚠️ Network धीमा है — transfer confirm हो रहा है। दोबारा Send न दबाएँ।', 'error');
-            // UI unlock; background में confirm
-            result.pending.then((final) => {
-                if (final.status === 'success') {
-                    showToast(`✅ ${details.amount} ${details.currency} sent to ${details.recipientName}!`, 'success');
-                } else {
-                    showToast('❌ ' + (final.error || 'Transfer failed'), 'error');
-                }
-                removeActiveRequestId(requestId);
-            });
-        } else {
-            showToast('❌ ' + (result.error || 'Transfer failed'), 'error');
-            removeActiveRequestId(requestId);
-        }
+            amount: details.amount,
+            password,
+            requestId: details.requestId
+        })).data || {};
     } catch (err) {
-        console.error('Execute error:', err);
-        // requestId active में रहने दिया — अगली बार server से verify हो जाएगा
-        showToast('⚠️ Unexpected error. Status verify हो रहा है।', 'error');
-    } finally {
-        resetButton();
+        console.error('transferFunds error:', err);
+        const code = String(err && err.code || '');
+        if (code.includes('permission-denied')) { keepOpen('❌ Your account is blocked. Please contact support.'); return; }
+        if (code.includes('aborted')) { keepOpen('⏳ Another request is still running. Please wait a few seconds and press again.'); return; }
+        if (code.includes('unauthenticated')) { keepOpen('Session expired. Please log in again.'); return; }
+        // network / timeout: the server may have done it — pressing again uses the SAME request ID (never twice)
+        keepOpen('⚠️ Network problem. Press "Verify & Send" again — the transfer will never happen twice.');
+        return;
     }
+
+    if (!r.ok) {
+        if (r.noPassword) { closeModal('verifyModal'); resetButton(); openPasswordSetup(); return; }
+        if (/password|attempts|minute/i.test(r.error || '')) { keepOpen('❌ ' + r.error); document.getElementById('verifyPassword')?.select(); return; }
+        closeModal('verifyModal');
+        showToast('❌ ' + (r.error || 'Transfer failed. कुछ नहीं कटा।'), 'error');
+        resetButton();
+        return;
+    }
+
+    // Success
+    if (typeof r.newBalance === 'number') { currentBalances[details.walletType] = r.newBalance; updateBalanceUI(); }
+    closeModal('verifyModal');
+    btn.disabled = false;
+    btn.innerHTML = '<i class="bi bi-shield-check me-2"></i>Verify & Send';
+    showToast(r.already
+        ? `✅ This transfer was already done (${details.amount} ${details.currency} to ${details.recipientName}). Nothing sent twice.`
+        : `✅ ${details.amount} ${details.currency} sent to ${r.recipientName || details.recipientName}!`, 'success');
+    const ri = document.getElementById('recipientInput'); if (ri) ri.value = '';
+    const ai = document.getElementById('amountInput'); if (ai) ai.value = '';
+    const pi = document.getElementById('verifyPassword'); if (pi) pi.value = '';
+    resetButton();
+}
+
+// ============================================================
+// 🚀 EXECUTE TRANSFER — kept for old code paths; the server does the work
+// ============================================================
+async function executeTransfer(details) {
+    pendingTransfer = details;
+    openPasswordVerify(details);
 }
 
 function resetButton() {
@@ -987,6 +971,7 @@ async function handleForgotReset() {
 
     try {
         await saveTransferPassword(currentUserId, pwd);
+        try { await clearPwdFails(currentUserId); } catch (e) { /* not critical */ }
         showToast('✅ Transfer password reset successfully!', 'success');
         closeModal('forgotModal');
         pendingTransfer = null;
@@ -1006,6 +991,7 @@ async function handleForgotReset() {
 function getWalletLabel(w) {
     if (w === 'depositWallet') return '💰 Deposit Wallet';
     if (w === 'referralWallet') return '💳 Referral Wallet';
+    if (w === 'swapWallet') return '🔄 Swap Wallet';
     if (w === 'rndWallet') return '📊 RND Wallet';
     return w;
 }
@@ -1114,10 +1100,10 @@ async function handleTransferSubmit(e) {
 }
 
 // ============================================================
-// Balance (सिर्फ 3 छोटे number listeners)
+// Balance (सिर्फ 4 छोटे number listeners)
 // ============================================================
 function setupBalanceListeners(uid) {
-    ['depositWallet', 'referralWallet', 'rndWallet'].forEach((w) => {
+    ['depositWallet', 'referralWallet', 'swapWallet', 'rndWallet'].forEach((w) => {
         const off = onValue(ref(db, `users/${uid}/${w}`), (snap) => {
             const n = Number(snap.val() || 0);
             currentBalances[w] = isFinite(n) ? n : 0;
@@ -1130,9 +1116,11 @@ function setupBalanceListeners(uid) {
 function updateBalanceUI() {
     const dep = document.getElementById('balanceDeposit');
     const refEl = document.getElementById('balanceReferral');
+    const swapEl = document.getElementById('balanceSwap');
     const rnd = document.getElementById('balanceRND');
     if (dep) dep.textContent = '$' + (currentBalances.depositWallet || 0).toFixed(2);
     if (refEl) refEl.textContent = '$' + (currentBalances.referralWallet || 0).toFixed(2);
+    if (swapEl) swapEl.textContent = '$' + (currentBalances.swapWallet || 0).toFixed(2);
     if (rnd) rnd.textContent = (currentBalances.rndWallet || 0).toFixed(4) + ' RND';
     updateAvailableText();
 }
