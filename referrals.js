@@ -577,14 +577,7 @@ function renderMembers() {
         const shown = list.slice(0, st.visible);
         const remaining = list.length - shown.length;
         const maskEmailNow = MASK_DOWNLINE_EMAIL && activeLevel > 1;
-        const lvOwn = levelBusiness(activeLevel);
-        const lvTeam = st.data.reduce((s, m) => s + num(m.teamBusiness), 0);
         body = `
-          <div class="lvl-sum" style="--c:${color}">
-            <div><span>Members</span><b>${st.data.length}</b></div>
-            <div><span>Level ${activeLevel} business</span><b>$${money0(lvOwn)}</b></div>
-            <div><span>Their teams' business</span><b>$${money0(lvTeam)}</b></div>
-          </div>
           <div class="member-tools">
             <div class="m-search"><i class="bi bi-search"></i><input type="search" id="memberSearch" placeholder="Search name, email or ID" value="${esc(searchText)}" autocomplete="off"></div>
             <div class="m-sort" role="group" aria-label="Sort members">
