@@ -28,7 +28,8 @@
 .rs .l{font-size:.76rem;color:var(--rnd-muted)}
 .rs.gold .n{color:var(--rnd-gold)}
 .rs.blue .n{color:var(--rnd-blue)}
-.rs.mint .n{color:var(--rnd-mint)}
+.rs.wide{grid-column:1/-1}
+.rs-note{font-size:.7rem;color:var(--rnd-dim)}
 
 /* ====== LEVEL CARDS ====== */
 .lvl-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
