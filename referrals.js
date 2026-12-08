@@ -9,7 +9,8 @@
 //       Directs       = how many people he joined himself
 //   - Each level shows its total business; members can be sorted by
 //     business and searched by name / email / ID (big teams).
-//   - Top cards: Team Business and Direct Business added.
+//   - Top card: Total Team Business (business of the whole team below you;
+//     your own packages are NOT included).
 //   - Commission History shows the member's NAME (no user ID).
 //   - Still READ ONLY — nothing is written to the database.
 // ============================================================
@@ -522,8 +523,7 @@ function renderSummary() {
           <div class="rs"><div class="n">${d.counts[1]}</div><div class="l">Direct (L1)</div></div>
           <div class="rs gold"><div class="n">$${money(d.totalEarn)}</div><div class="l">Total earned</div></div>
           <div class="rs"><div class="n">$${money(summary.referralWallet)}</div><div class="l">Referral Wallet</div></div>
-          <div class="rs blue"><div class="n">$${money0(summary.teamBusiness)}</div><div class="l">Team Business</div></div>
-          <div class="rs mint"><div class="n" id="directBusiness">${levels[1].status === 'ready' ? '$' + money0(levelBusiness(1)) : '…'}</div><div class="l">Direct Business (L1)</div></div>
+          <div class="rs blue wide"><div class="n">$${money0(summary.teamBusiness)}</div><div class="l">Total Team Business <span class="rs-note">(your own packages not included)</span></div></div>
         </div>
       </section>
 
@@ -554,8 +554,6 @@ function filteredMembers(list) {
 function renderMembers() {
     const host = $('refMembers');
     if (!host) return;
-    const dbEl = $('directBusiness');
-    if (dbEl && levels[1].status === 'ready') dbEl.textContent = '$' + money0(levelBusiness(1));
     const d = getDerived();
     const st = levels[activeLevel];
     const color = COLORS[activeLevel];
