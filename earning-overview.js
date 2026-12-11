@@ -49,8 +49,8 @@ const STATUS = {
     no_package: { label: 'No package', cls: 'bad', icon: 'bi-box-seam', text: 'Buy a package to start earning referral income and rank rewards.' }
 };
 
-function stat(label, value, sub, cls = '') {
-    return `<div class="eo-stat ${cls}"><span>${label}</span><strong>${value}</strong>${sub ? `<small>${sub}</small>` : ''}</div>`;
+function stat(label, value, sub, cls = '', icon = 'bi-circle', color = 'var(--rnd-green)') {
+    return `<div class="eo-stat ${cls}" style="--c:${color}"><div class="eo-stat-ico"><i class="bi ${icon}"></i></div><div class="eo-stat-body"><span>${label}</span><strong>${value}</strong>${sub ? `<small>${sub}</small>` : ''}</div></div>`;
 }
 
 function render(o) {
@@ -64,24 +64,29 @@ function render(o) {
     const limitText = `${mult}X earning limit reached`;
 
     $('eoContent').innerHTML = `
-    <section class="card-glass eo-hero">
-      <div class="eo-hero-top">
-        <div>
-          <div class="eo-k">Your earning limit (${mult}X)</div>
-          <div class="eo-big">${usd(o.earning.earned)} <span>of ${usd(o.package.limit)}</span></div>
-        </div>
-        <span class="eo-badge ${st.cls}"><i class="bi ${st.icon}"></i>${st.label}</span>
+    <section class="card-glass eo-hero ${st.cls}">
+      <div class="eo-ring ${st.cls}" style="--p:${p.toFixed(2)}" role="img" aria-label="${p.toFixed(1)}% of earning limit used">
+        <div class="eo-ring-in"><b>${p.toFixed(0)}%</b><small>used</small></div>
       </div>
-      <div class="eo-bar ${st.cls}" role="progressbar" aria-valuenow="${p}" aria-valuemin="0" aria-valuemax="100"><i style="width:${p}%"></i></div>
-      <div class="eo-bar-row"><span>${p.toFixed(1)}% used</span><span>${usd(o.earning.remaining)} remaining</span></div>
-      <p class="eo-note"><i class="bi bi-info-circle"></i>${st.text} Daily Release is not part of this limit and continues as per your packages.</p>
+      <div class="eo-hero-main">
+        <div class="eo-hero-top">
+          <div style="min-width:0">
+            <div class="eo-k"><span class="eo-x">${mult}X</span> Your earning limit</div>
+            <div class="eo-big">${usd(o.earning.earned)} <span>of ${usd(o.package.limit)}</span></div>
+          </div>
+          <span class="eo-badge ${st.cls}"><i class="bi ${st.icon}"></i>${st.label}</span>
+        </div>
+        <div class="eo-bar ${st.cls}" role="progressbar" aria-valuenow="${p}" aria-valuemin="0" aria-valuemax="100"><i style="width:${p}%"></i></div>
+        <div class="eo-bar-row"><span>${p.toFixed(1)}% used</span><span><b>${usd(o.earning.remaining)}</b> remaining</span></div>
+        <p class="eo-note"><i class="bi bi-info-circle"></i><span>${st.text} Daily Release is not part of this limit and continues as per your packages.</span></p>
+      </div>
     </section>
 
     <section class="eo-grid4">
-      ${stat('Total Packages', usd(o.package.invested), 'all packages you bought')}
-      ${stat('Maximum Earning (' + mult + 'X)', usd(o.package.limit), 'packages × ' + mult)}
-      ${stat('Total Eligible Earning', usd(o.earning.earned), 'referral + rank rewards')}
-      ${stat('Remaining Earning', usd(o.earning.remaining), '', o.earning.remaining > 0 ? 'good' : 'bad')}
+      ${stat('Total Packages', usd(o.package.invested), 'all packages you bought', '', 'bi-box-seam', 'var(--rnd-violet)')}
+      ${stat('Maximum Earning (' + mult + 'X)', usd(o.package.limit), 'packages × ' + mult, '', 'bi-bullseye', 'var(--rnd-blue)')}
+      ${stat('Total Eligible Earning', usd(o.earning.earned), 'referral + rank rewards', '', 'bi-graph-up-arrow', 'var(--rnd-gold)')}
+      ${stat('Remaining Earning', usd(o.earning.remaining), 'you can still earn', o.earning.remaining > 0 ? 'good' : 'bad', 'bi-hourglass-split', o.earning.remaining > 0 ? 'var(--rnd-green)' : 'var(--rnd-red)')}
     </section>
 
     <section class="eo-cols">
@@ -139,8 +144,8 @@ function render(o) {
     <section class="card-glass">
       <div class="section-head"><h2><i class="bi bi-slash-circle"></i>Lapse Information</h2></div>
       <div class="eo-grid2">
-        ${stat('Total Lapsed Referral Income', usd(o.lapse.income), 'not paid — never comes back', o.lapse.income > 0 ? 'bad' : '')}
-        ${stat('Total Lapsed Business Volume', usd(o.lapse.bv), 'not added to your team business', o.lapse.bv > 0 ? 'bad' : '')}
+        ${stat('Total Lapsed Referral Income', usd(o.lapse.income), 'not paid — never comes back', o.lapse.income > 0 ? 'bad' : '', 'bi-slash-circle', 'var(--rnd-red)')}
+        ${stat('Total Lapsed Business Volume', usd(o.lapse.bv), 'not added to your team business', o.lapse.bv > 0 ? 'bad' : '', 'bi-diagram-3', 'var(--rnd-red)')}
       </div>
       ${lapses.length ? `
       <div class="eo-lapse-list">
