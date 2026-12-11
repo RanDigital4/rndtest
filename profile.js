@@ -55,7 +55,7 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getDatabase(app);
 
-const DOMAIN = "https://staking.randigital.in";
+const DOMAIN = "https://staking.rndrandigital.com";
 const REGISTER_URL = `${DOMAIN}/register.html`;
 
 // Small fields only
@@ -260,7 +260,7 @@ function render(sec, stats, direct) {
     const code = profile.referralCode || '';
     const rank = rankByBusiness(profile.teamBusiness);
     const ts = profile.teamStructure || {};
-    const team = [1, 2, 3, 4, 5].reduce((a, n) => a + num(ts['level' + n]), 0) || num(profile.totalReferrals);
+    const team = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].reduce((a, n) => a + num(ts['level' + n]), 0) || num(profile.totalReferrals);
     const joined = profile.createdAt ? new Date(profile.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
     const link = code ? `${REGISTER_URL}?ref=${encodeURIComponent(code)}` : '';
     const verified = currentUser.emailVerified === true;
