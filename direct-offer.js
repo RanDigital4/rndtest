@@ -72,7 +72,7 @@ const DEFAULT_OFFER = {
     showUntil: Date.parse("2027-01-31T23:59:59+05:30")   // built-in offer page disappears after this
 };
 
-const DOMAIN = "https://staking.randigital.in";
+const DOMAIN = "https://staking.rndrandigital.com";
 const AUTO_REFRESH_MS = 2 * 60 * 1000;      // while the offer is running
 const FINAL_CACHE_MS = 30 * 60 * 1000;      // after it ended
 const BATCH = 10;
