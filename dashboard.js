@@ -1,4 +1,7 @@
 // ============================================================
+// v13.1 (22 Dec 2026): after login, a member without a Security PIN is
+//   asked to set his 8-digit PIN (security-pin.js, saved by the server).
+// ============================================================
 // RND STAKING PLATFORM - DASHBOARD.JS (v13, 2026 redesign)
 // ============================================================
 // Same Firebase project, same database paths, same field names.
@@ -80,6 +83,7 @@ import {
     startAt, endAt, increment
 } from "firebase/database";
 import { getFunctions, httpsCallable } from "firebase/functions";
+import { createPinKit } from "./security-pin.js?v=20261222";
 
 // ============================================================
 // FIREBASE CONFIG (unchanged)
@@ -1034,6 +1038,8 @@ onAuthStateChanged(auth, async (user) => {
 
     try {
         await loadDashboard(user);
+        // v13.1: first time → set the 8-digit Security PIN (never blocks the dashboard data)
+        try { createPinKit({ auth, db, fns, toast: showToast }).ensureSetup({ mandatory: true }); } catch (e) { console.warn('PIN setup', e); }
     } catch (error) {
         console.error('Dashboard load error:', error);
         loadStarted = false;
